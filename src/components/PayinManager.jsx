@@ -8,12 +8,22 @@ import { hasPermission, PERMISSIONS } from '@/lib/permissions';
 import { ref, push, set, remove, onValue } from 'firebase/database';
 import { db } from '@/lib/firebase';
 
+const SORT_OPTIONS = [
+  { value: 'encoded-latest', label: 'Latest Encoded First' },
+  { value: 'date-desc', label: 'Date: Newest First' },
+  { value: 'date-asc', label: 'Date: Oldest First' },
+  { value: 'amount-desc', label: 'Amount: High to Low' },
+  { value: 'amount-asc', label: 'Amount: Low to High' },
+  { value: 'name-asc', label: 'Name: A to Z' },
+];
+
 const PayinManager = ({ currentUser, roles }) => {
   const [payins, setPayins] = useState([]);
   const [referrors, setReferrors] = useState([]);
   const [mentors, setMentors] = useState([]);
   const [filteredPayins, setFilteredPayins] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [sortBy, setSortBy] = useState('encoded-latest');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingPayin, setEditingPayin] = useState(null);
   const { toast } = useToast();
@@ -52,8 +62,9 @@ const PayinManager = ({ currentUser, roles }) => {
   }, []);
 
   useEffect(() => {
-    filterPayins();
-  }, [searchTerm, payins]);
+    const filtered = filterPayins();
+    setFilteredPayins(sortPayins(filtered, sortBy));
+  }, [searchTerm, payins, sortBy]);
 
   // Calculate pagination when filteredPayins changes
   useEffect(() => {
@@ -68,15 +79,47 @@ const PayinManager = ({ currentUser, roles }) => {
 
   const filterPayins = () => {
     if (!searchTerm) {
-      setFilteredPayins(payins);
-    } else {
-      const filtered = payins.filter(payin =>
-        payin.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (payin.referror || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (payin.mentor || '').toLowerCase().includes(searchTerm.toLowerCase())
-      );
-      setFilteredPayins(filtered);
+      return payins;
     }
+    return payins.filter(payin =>
+      payin.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (payin.referror || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+      (payin.mentor || '').toLowerCase().includes(searchTerm.toLowerCase())
+    );
+  };
+
+  // Sort payins according to the selected sort option
+  const sortPayins = (list, sortBy) => {
+    const sorted = [...list];
+    switch (sortBy) {
+      case 'encoded-latest':
+        // Encoded payins first, most recently encoded at the top; pending ones at the bottom
+        sorted.sort((a, b) => {
+          const aKey = a.isEncoded && a.encodedDate ? a.encodedDate : '';
+          const bKey = b.isEncoded && b.encodedDate ? b.encodedDate : '';
+          if (aKey !== bKey) return bKey.localeCompare(aKey);
+          return (b.date || '').localeCompare(a.date || '');
+        });
+        break;
+      case 'date-desc':
+        sorted.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+        break;
+      case 'date-asc':
+        sorted.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        break;
+      case 'amount-desc':
+        sorted.sort((a, b) => (parseFloat(b.amount) || 0) - (parseFloat(a.amount) || 0));
+        break;
+      case 'amount-asc':
+        sorted.sort((a, b) => (parseFloat(a.amount) || 0) - (parseFloat(b.amount) || 0));
+        break;
+      case 'name-asc':
+        sorted.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+        break;
+      default:
+        break;
+    }
+    return sorted;
   };
 
   // Get current items for the page
@@ -299,7 +342,7 @@ const PayinManager = ({ currentUser, roles }) => {
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
             <input
               type="text"
-              placeholder="Search by name, referror, or mentor..."
+              placeholder="Search by name, affiliate, or mentor..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-10 pr-4 py-3 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500 transition-all"
@@ -315,6 +358,21 @@ const PayinManager = ({ currentUser, roles }) => {
           </div>
           
           <div className="flex items-center gap-4">
+            <div className="flex items-center gap-2">
+              <label className="text-sm text-emerald-300 whitespace-nowrap">Sort:</label>
+              <select
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="bg-emerald-900/50 border border-amber-400/30 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-amber-500"
+              >
+                {SORT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>{opt.label}</option>
+                ))}
+              </select>
+            </div>
             <div className="flex items-center gap-2">
               <label className="text-sm text-emerald-300 whitespace-nowrap">Show:</label>
               <select
@@ -340,7 +398,7 @@ const PayinManager = ({ currentUser, roles }) => {
                 <th className="text-left py-4 px-4 text-yellow-400 font-semibold">Name</th>
                 <th className="text-left py-4 px-4 text-yellow-400 font-semibold">Amount</th>
                 <th className="text-left py-4 px-4 text-yellow-400 font-semibold">Encoded Amount</th>
-                <th className="text-left py-4 px-4 text-yellow-400 font-semibold">Referror</th>
+                <th className="text-left py-4 px-4 text-yellow-400 font-semibold">Affiliate</th>
                 <th className="text-left py-4 px-4 text-yellow-400 font-semibold">Mentor</th>
                 <th className="text-left py-4 px-4 text-yellow-400 font-semibold">Date</th>
                 <th className="text-left py-4 px-4 text-yellow-400 font-semibold">Status</th>

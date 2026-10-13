@@ -47,17 +47,6 @@ export const AuthProvider = ({ children }) => {
     return { success: false, error: 'Invalid email or password' };
   };
 
-  const loginAsGuest = () => {
-    const guestUser = { 
-      id: 'guest', 
-      email: 'guest@app.com', 
-      role: 'guest', 
-      name: 'Guest User' 
-    };
-    setUser(guestUser);
-    localStorage.setItem('session', JSON.stringify(guestUser));
-  };
-
   const logout = () => {
     setUser(null);
     localStorage.removeItem('session');
@@ -79,14 +68,14 @@ export const AuthProvider = ({ children }) => {
       case 'manage_users':
         return false; // Only super_admin
       case 'view':
-        return true; // Everyone including guest
+        return true;
       default:
         return false;
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, loginAsGuest, logout, hasPermission, loading }}>
+    <AuthContext.Provider value={{ user, login, logout, hasPermission, loading }}>
       {!loading && children}
     </AuthContext.Provider>
   );

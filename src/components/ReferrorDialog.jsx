@@ -3,11 +3,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 
-const ReferrorDialog = ({ isOpen, onClose, onSave, editingReferror }) => {
+const ReferrorDialog = ({ isOpen, onClose, onSave, editingReferror, estates = [] }) => {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
     phone: '',
+    estate: '',
     status: 'Active'
   });
 
@@ -19,6 +20,7 @@ const ReferrorDialog = ({ isOpen, onClose, onSave, editingReferror }) => {
         name: '',
         email: '',
         phone: '',
+        estate: '',
         status: 'Active'
       });
     }
@@ -34,7 +36,7 @@ const ReferrorDialog = ({ isOpen, onClose, onSave, editingReferror }) => {
       <DialogContent className="bg-gradient-to-br from-gray-800 to-gray-900 border border-yellow-600/30 text-white max-w-md">
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold text-yellow-400">
-            {editingReferror ? 'Edit Referror' : 'Add New Referror'}
+            {editingReferror ? 'Edit Affiliate' : 'Add New Affiliate'}
           </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -69,6 +71,20 @@ const ReferrorDialog = ({ isOpen, onClose, onSave, editingReferror }) => {
             />
           </div>
           
+          <div>
+            <Label className="text-gray-300">Estate (Optional)</Label>
+            <select
+              value={formData.estate || ''}
+              onChange={(e) => setFormData({ ...formData, estate: e.target.value })}
+              className="w-full mt-1 px-3 py-2 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500"
+            >
+              <option value="">None</option>
+              {estates.map(estate => (
+                <option key={estate.id} value={estate.id}>{estate.name}</option>
+              ))}
+            </select>
+          </div>
+
           <div>
             <Label className="text-gray-300">Status</Label>
             <select

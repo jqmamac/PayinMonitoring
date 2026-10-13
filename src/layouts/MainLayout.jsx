@@ -1,7 +1,7 @@
 // src/layouts/MainLayout.jsx
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Menu, X, User, ChevronLeft, LogOut, LogIn } from 'lucide-react';
+import { Menu, X, User, ChevronLeft, LogOut } from 'lucide-react';
 import Sidebar from '@/components/Sidebar';
 import logo from '@/logo.png'; // Import your logo
 
@@ -35,7 +35,27 @@ const useBreakpoints = () => {
   };
 };
 
-const MainLayout = ({ children, currentView, setCurrentView, currentUser, onLogout, roles }) => {
+const VIEW_TITLES = {
+  dashboard: 'Dashboard',
+  payins: 'Sales',
+  referrors: 'Affiliates',
+  mentors: 'Mentors',
+  estates: 'Estates',
+  analytics: 'Analytics',
+  audit: 'Audit Trail',
+  users: 'Users',
+  roles: 'Roles',
+};
+
+const MainLayout = ({ 
+  children, 
+  currentView, 
+  setCurrentView, 
+  currentUser, 
+  onLogout, 
+  roles,
+  pendingUsersCount = 0 
+}) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
@@ -85,8 +105,6 @@ const MainLayout = ({ children, currentView, setCurrentView, currentUser, onLogo
   const handleUserAction = (action) => {
     if (action === 'logout') {
       onLogout();
-    } else if (action === 'login') {
-      setCurrentView('login');
     }
     setIsUserMenuOpen(false);
     if (isMobile) {
@@ -94,9 +112,8 @@ const MainLayout = ({ children, currentView, setCurrentView, currentUser, onLogo
     }
   };
 
-  const isGuest = currentUser.roleId === 'guest';
-  const userRoleObj = roles.find(r => r.id === currentUser.roleId);
-  const roleName = isGuest ? 'Guest' : (userRoleObj?.name || 'User');
+  const userRoleObj = roles.find(r => r.id === currentUser?.roleId);
+  const roleName = userRoleObj?.name || 'User';
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-950 via-black to-yellow-900/20 text-gray-100">
@@ -109,13 +126,16 @@ const MainLayout = ({ children, currentView, setCurrentView, currentUser, onLogo
             {isMobile && (
               <button
                 onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                className="p-2 rounded-lg hover:bg-gray-800 transition-colors touch-target"
+                className="relative p-2 rounded-lg hover:bg-gray-800 transition-colors touch-target"
                 aria-label="Toggle menu"
               >
                 {isMobileMenuOpen ? (
                   <X className="w-6 h-6 text-yellow-400" />
                 ) : (
                   <Menu className="w-6 h-6 text-yellow-400" />
+                )}
+                {!isMobileMenuOpen && (currentUser?.roleId === 'superadmin' || currentUser?.id === '1') && pendingUsersCount > 0 && (
+                  <span className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-yellow-400 ring-2 ring-gray-900 animate-pulse" />
                 )}
               </button>
             )}
@@ -137,12 +157,12 @@ const MainLayout = ({ children, currentView, setCurrentView, currentUser, onLogo
             <div className="flex items-center gap-3">
               <img 
                 src={logo}
-                alt="PayinMonitor Logo"
+                alt="Sales Monitoring Logo"
                 className="h-10 w-auto object-contain"
               />
               {!isMobile && (
                 <span className="text-xl font-bold bg-gradient-to-r from-yellow-400 to-yellow-600 bg-clip-text text-transparent">
-                  PayinMonitor
+                  Sales Monitoring
                 </span>
               )}
             </div>
@@ -151,7 +171,7 @@ const MainLayout = ({ children, currentView, setCurrentView, currentUser, onLogo
             {!isMobile && (
               <div className="ml-6 border-l border-gray-700 pl-6">
                 <h1 className="text-lg font-semibold capitalize">
-                  {currentView.replace(/([A-Z])/g, ' $1').trim()}
+                  {VIEW_TITLES[currentView] || currentView.replace(/([A-Z])/g, ' $1').trim()}
                 </h1>
               </div>
             )}
@@ -190,29 +210,19 @@ const MainLayout = ({ children, currentView, setCurrentView, currentUser, onLogo
                 >
                   {/* User Info */}
                   <div className="px-4 py-3 border-b border-gray-800">
-                    <div className="text-sm font-medium text-gray-300">{currentUser.name}</div>
+                    <div className="text-sm font-medium text-gray-300">{currentUser?.name}</div>
                     <div className="text-xs text-yellow-500 capitalize">{roleName}</div>
                   </div>
 
                   {/* Menu Items */}
                   <div className="py-1">
-                    {isGuest ? (
-                      <button
-                        onClick={() => handleUserAction('login')}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300 hover:bg-gray-800 hover:text-yellow-400 transition-colors"
-                      >
-                        <LogIn className="w-4 h-4" />
-                        <span>Login</span>
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() => handleUserAction('logout')}
-                        className="w-full flex items-center gap-3 px-4 py-3 text-sm text-red-400 hover:bg-red-900/30 transition-colors"
-                      >
-                        <LogOut className="w-4 h-4" />
-                        <span>Logout</span>
-                      </button>
-                    )}
+                    <button
+                      onClick={() => handleUserAction('logout')}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-sm text-red-400 hover:bg-red-900/30 transition-colors"
+                    >
+                      <LogOut className="w-4 h-4" />
+                      <span>Logout</span>
+                    </button>
                   </div>
                 </motion.div>
               )}
@@ -234,6 +244,7 @@ const MainLayout = ({ children, currentView, setCurrentView, currentUser, onLogo
           roles={roles}
           isCollapsed={isSidebarCollapsed}
           onToggleCollapse={handleToggleSidebar}
+          pendingUsersCount={pendingUsersCount}
         />
       </div>
 
@@ -260,10 +271,10 @@ const MainLayout = ({ children, currentView, setCurrentView, currentUser, onLogo
           {isMobile && (
             <div className="mb-6">
               <h1 className="text-2xl font-bold mb-2 text-gray-100 capitalize">
-                {currentView.replace(/([A-Z])/g, ' $1').trim()}
+                {VIEW_TITLES[currentView] || currentView.replace(/([A-Z])/g, ' $1').trim()}
               </h1>
               <div className="text-sm text-gray-400">
-                Welcome back, {currentUser.name.split(' ')[0]}
+                Welcome back, {currentUser?.name?.split(' ')[0] || 'User'}
               </div>
             </div>
           )}

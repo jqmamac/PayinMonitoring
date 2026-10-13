@@ -15,6 +15,9 @@ export const PERMISSIONS = {
   MENTOR_ADD: 'mentor_add',
   MENTOR_EDIT: 'mentor_edit',
   MENTOR_DELETE: 'mentor_delete',
+  ESTATE_ADD: 'estate_add',
+  ESTATE_EDIT: 'estate_edit',
+  ESTATE_DELETE: 'estate_delete',
   VIEW_ANALYTICS: 'view_analytics',
   VIEW_AUDIT: 'view_audit',
 };
@@ -89,6 +92,23 @@ export const canDeleteUser = (currentUser, targetUserId, roles = []) => {
   return true;
 };
 
+export const USER_STATUS = {
+  PENDING: 'pending',
+  APPROVED: 'approved',
+  REJECTED: 'rejected'
+};
+
+// Check if user is approved to log in
+export const isUserApproved = (user) => {
+  if (!user) return false;
+  if (user.roleId === 'superadmin' || user.id === '1') return true;
+  if (user.status) {
+    return user.status === USER_STATUS.APPROVED;
+  }
+  // Backwards compatibility for pre-existing accounts
+  return true;
+};
+
 export const DEFAULT_ROLES = [
   {
     id: 'superadmin',
@@ -109,6 +129,9 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.MENTOR_ADD,
       PERMISSIONS.MENTOR_EDIT,
       PERMISSIONS.MENTOR_DELETE,
+      PERMISSIONS.ESTATE_ADD,
+      PERMISSIONS.ESTATE_EDIT,
+      PERMISSIONS.ESTATE_DELETE,
       PERMISSIONS.VIEW_ANALYTICS,
       PERMISSIONS.VIEW_AUDIT,
     ]
@@ -134,11 +157,6 @@ export const DEFAULT_ROLES = [
       PERMISSIONS.PAYIN_EDIT,
       PERMISSIONS.VIEW_ANALYTICS,
     ]
-  },
-  {
-    id: 'guest',
-    name: 'Guest',
-    permissions: [PERMISSIONS.VIEW_ANALYTICS]
   }
 ];
 
@@ -148,6 +166,7 @@ export const DEFAULT_USERS = [
     username: 'admin',
     password: 'admin123',
     name: 'Super Admin',
-    roleId: 'superadmin'
+    roleId: 'superadmin',
+    status: 'approved'
   }
 ];

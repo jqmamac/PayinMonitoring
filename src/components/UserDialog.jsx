@@ -7,6 +7,7 @@ const UserDialog = ({ isOpen, onClose, onSave, editingUser, roles, isSuperAdmin,
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [roleId, setRoleId] = useState('');
+  const [status, setStatus] = useState('approved');
   const [showPasswordField, setShowPasswordField] = useState(false);
   const [passwordError, setPasswordError] = useState('');
 
@@ -26,6 +27,7 @@ const UserDialog = ({ isOpen, onClose, onSave, editingUser, roles, isSuperAdmin,
       setName(editingUser.name || '');
       setUsername(editingUser.username || '');
       setRoleId(editingUser.roleId || '');
+      setStatus(editingUser.status || 'approved');
       setPassword('');
       setShowPasswordField(false);
       setPasswordError('');
@@ -34,6 +36,7 @@ const UserDialog = ({ isOpen, onClose, onSave, editingUser, roles, isSuperAdmin,
       setUsername('');
       setPassword('');
       setRoleId(roles.length > 0 ? roles[0].id : '');
+      setStatus('approved');
       setShowPasswordField(true);
       setPasswordError('');
     }
@@ -67,7 +70,8 @@ const UserDialog = ({ isOpen, onClose, onSave, editingUser, roles, isSuperAdmin,
     const userData = {
       name,
       username,
-      roleId
+      roleId,
+      status: isSuperAdmin ? status : (editingUser?.status || 'approved')
     };
     
     if (password) {
@@ -188,6 +192,28 @@ const UserDialog = ({ isOpen, onClose, onSave, editingUser, roles, isSuperAdmin,
                 </p>
               )}
             </div>
+
+            {/* Account Status Field (Super Admin only) */}
+            {isSuperAdmin && (
+              <div className="space-y-2">
+                <label className="block text-sm font-medium text-gray-300">
+                  Account Status
+                </label>
+                <SimpleSelect
+                  value={status}
+                  onChange={setStatus}
+                  placeholder="Select status"
+                  options={[
+                    { value: 'approved', label: 'Approved (Can login to system)' },
+                    { value: 'pending', label: 'Pending Approval (Blocked from login)' },
+                    { value: 'rejected', label: 'Rejected (Blocked from login)' }
+                  ]}
+                />
+                <p className="text-xs text-gray-400">
+                  Accounts marked as Pending or Rejected cannot log in to the system.
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="px-6 py-4 border-t border-yellow-600/30 flex justify-end gap-3">

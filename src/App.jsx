@@ -9,6 +9,7 @@ import Dashboard from '@/components/Dashboard';
 import PayinManager from '@/components/PayinManager';
 import ReferrorManager from '@/components/ReferrorManager';
 import MentorManager from '@/components/MentorManager';
+import EstateManager from '@/components/EstateManager';
 import UserManager from '@/components/UserManager';
 import RoleManager from '@/components/RoleManager';
 import Analytics from '@/components/Analytics';
@@ -20,6 +21,7 @@ function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [currentView, setCurrentView] = useState('dashboard');
   const [roles, setRoles] = useState([]);
+  const [pendingUsersCount, setPendingUsersCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
 
@@ -38,13 +40,23 @@ function App() {
       }
     });
 
-    // Seed default users if empty
+    // Seed default users if empty & track pending registrations
     const usersRef = ref(db, 'users');
     const unsubscribeUsers = onValue(usersRef, (snapshot) => {
       if (!snapshot.exists()) {
         DEFAULT_USERS.forEach(user => {
           set(ref(db, `users/${user.id}`), user);
         });
+        setPendingUsersCount(0);
+      } else {
+        const usersData = snapshot.val();
+        if (usersData) {
+          const list = Object.values(usersData);
+          const pending = list.filter(u => u.status === 'pending').length;
+          setPendingUsersCount(pending);
+        } else {
+          setPendingUsersCount(0);
+        }
       }
     });
 
@@ -58,11 +70,23 @@ function App() {
   useEffect(() => {
     const storedUser = localStorage.getItem('currentUser');
     if (storedUser) {
-      const parsedUser = JSON.parse(storedUser);
-      setCurrentUser(parsedUser);
+      try {
+        const parsedUser = JSON.parse(storedUser);
+        if (parsedUser && parsedUser.id && parsedUser.roleId !== 'guest') {
+          setCurrentUser(parsedUser);
+        } else {
+          localStorage.removeItem('currentUser');
+          setCurrentUser(null);
+          setCurrentView('login');
+        }
+      } catch {
+        localStorage.removeItem('currentUser');
+        setCurrentUser(null);
+        setCurrentView('login');
+      }
     } else {
-      const guestUser = { id: 'guest', name: 'Guest', roleId: 'guest' };
-      setCurrentUser(guestUser);
+      setCurrentUser(null);
+      setCurrentView('login');
     }
     setIsLoading(false);
   }, []);
@@ -88,13 +112,12 @@ function App() {
   };
 
   const handleLogout = () => {
-    const guestUser = { id: 'guest', name: 'Guest', roleId: 'guest' };
-    setCurrentUser(guestUser);
+    setCurrentUser(null);
     localStorage.removeItem('currentUser');
-    setCurrentView('dashboard');
+    setCurrentView('login');
     toast({
       title: "Logged Out",
-      description: "You are now viewing as Guest.",
+      description: "You have been successfully logged out.",
     });
   };
 
@@ -123,6 +146,8 @@ function App() {
         return <ReferrorManager currentUser={currentUser} roles={roles} />;
       case 'mentors':
         return <MentorManager currentUser={currentUser} roles={roles} />;
+      case 'estates':
+        return <EstateManager currentUser={currentUser} roles={roles} />;
       case 'users':
         return <UserManager currentUser={currentUser} roles={roles} />;
       case 'roles':
@@ -138,26 +163,26 @@ function App() {
     }
   };
 
-  if (isLoading || !currentUser) {
+  if (isLoading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-gray-900 via-black to-yellow-900/20 flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-yellow-500 mx-auto mb-4"></div>
-          <p className="text-gray-300">Loading PayinMonitor...</p>
+          <p className="text-gray-300">Loading Sales Monitoring...</p>
         </div>
       </div>
     );
   }
 
-  // If on login page, show full page login
-  if (currentView === 'login') {
+  // Redirect to login if not a registered/logged-in user or if currentView is login
+  if (!currentUser || currentView === 'login') {
     return (
       <div className="min-h-screen bg-gradient-to-br from-gray-900 via-black to-yellow-900/20">
         <Helmet>
-          <title>Payin Monitoring System - Login</title>
-          <meta name="description" content="Advanced payin monitoring system" />
+          <title>Sales Monitoring System - Login</title>
+          <meta name="description" content="Advanced sales monitoring system" />
         </Helmet>
-        {renderContent()}
+        <LoginPage onLogin={handleLogin} />
         <Toaster />
       </div>
     );
@@ -167,8 +192,8 @@ function App() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-900 via-black to-yellow-900/20">
       <Helmet>
-        <title>Payin Monitoring System - Gold & Black Edition</title>
-        <meta name="description" content="Advanced payin monitoring system" />
+        <title>Sales Monitoring System - Gold & Black Edition</title>
+        <meta name="description" content="Advanced sales monitoring system" />
       </Helmet>
       
       <MainLayout
@@ -177,6 +202,7 @@ function App() {
         currentUser={currentUser}
         onLogout={handleLogout}
         roles={roles}
+        pendingUsersCount={pendingUsersCount}
       >
         {renderContent()}
       </MainLayout>

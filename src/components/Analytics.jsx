@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { 
   BarChart3, Calendar, TrendingUp, Filter, Download, 
-  FileText, FileSpreadsheet, Eye, ChevronDown, ChevronUp, X,
+  FileText, FileSpreadsheet, Eye, EyeOff, ChevronDown, ChevronUp, X,
   ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight
 } from 'lucide-react';
 import { ref, onValue } from 'firebase/database';
@@ -16,7 +16,8 @@ const Analytics = ({ currentUser }) => {
     startDate: '',
     endDate: '',
     referror: '',
-    mentor: ''
+    mentor: '',
+    estate: ''
   });
   const [analytics, setAnalytics] = useState({
     totalPayins: 0,
@@ -25,12 +26,42 @@ const Analytics = ({ currentUser }) => {
     totalAmountOnHand: 0,
     byReferror: [],
     byMentor: [],
+    byEstate: [],
   });
   const [referrors, setReferrors] = useState([]);
   const [mentors, setMentors] = useState([]);
+  const [estates, setEstates] = useState([]);
   const [payins, setPayins] = useState([]);
   const [expandedReferror, setExpandedReferror] = useState(null);
+  const [expandedEstate, setExpandedEstate] = useState(null);
   const [selectedReferrorDetails, setSelectedReferrorDetails] = useState(null);
+
+  // Number visibility state for cards
+  const [showNumbers, setShowNumbers] = useState({
+    packageSold: true,
+    totalSales: true,
+    encodedAmount: true,
+    cashOnHand: true,
+  });
+
+  const allVisible = Object.values(showNumbers).every(Boolean);
+
+  const toggleAllNumbers = () => {
+    const nextState = !allVisible;
+    setShowNumbers({
+      packageSold: nextState,
+      totalSales: nextState,
+      encodedAmount: nextState,
+      cashOnHand: nextState,
+    });
+  };
+
+  const toggleCardVisibility = (key) => {
+    setShowNumbers(prev => ({
+      ...prev,
+      [key]: !prev[key]
+    }));
+  };
 
   // Pagination state for By Referror section
   const [referrorCurrentPage, setReferrorCurrentPage] = useState(1);
@@ -41,6 +72,7 @@ const Analytics = ({ currentUser }) => {
     const payinsRef = ref(db, 'payins');
     const referrorsRef = ref(db, 'referrors');
     const mentorsRef = ref(db, 'mentors');
+    const estatesRef = ref(db, 'estates');
 
     const unsubPayins = onValue(payinsRef, (snapshot) => {
         setPayins(snapshot.exists() ? Object.values(snapshot.val()) : []);
@@ -51,17 +83,21 @@ const Analytics = ({ currentUser }) => {
     const unsubMen = onValue(mentorsRef, (snapshot) => {
         setMentors(snapshot.exists() ? Object.values(snapshot.val()) : []);
     });
+    const unsubEst = onValue(estatesRef, (snapshot) => {
+        setEstates(snapshot.exists() ? Object.values(snapshot.val()) : []);
+    });
 
     return () => {
         unsubPayins();
         unsubRef();
         unsubMen();
+        unsubEst();
     }
   }, []);
 
   useEffect(() => {
     calculateAnalytics();
-  }, [filters, payins]);
+  }, [filters, payins, referrors, estates]);
 
   // Calculate pagination for referror section
   useEffect(() => {
@@ -188,6 +224,13 @@ const Analytics = ({ currentUser }) => {
   const calculateAnalytics = () => {
     let filteredPayins = [...payins];
 
+    // Lookup maps for estate grouping (referror name -> estate id -> estate name)
+    const estatesById = {};
+    estates.forEach(e => { estatesById[e.id] = e.name; });
+    const estateByReferrorName = {};
+    referrors.forEach(r => { estateByReferrorName[r.name] = r.estate; });
+    const estateOf = (p) => estatesById[estateByReferrorName[p.referror]] || 'Unassigned';
+
     // Apply filters
     if (filters.startDate) {
       filteredPayins = filteredPayins.filter(p => p.date >= filters.startDate);
@@ -200,6 +243,9 @@ const Analytics = ({ currentUser }) => {
     }
     if (filters.mentor) {
       filteredPayins = filteredPayins.filter(p => p.mentor === filters.mentor);
+    }
+    if (filters.estate) {
+      filteredPayins = filteredPayins.filter(p => estateOf(p) === filters.estate);
     }
 
     // Calculate totals
@@ -281,13 +327,77 @@ const Analytics = ({ currentUser }) => {
       return acc;
     }, []).sort((a, b) => b.totalAmount - a.totalAmount);
 
+    // Group by estate, with a per-referror breakdown inside each estate
+    const byEstate = filteredPayins.reduce((acc, p) => {
+      const estateName = estateOf(p);
+      const refName = p.referror || 'Unknown Referror';
+      const amount = parseFloat(p.amount || 0);
+      const encoded = isPayinEncoded(p);
+      const encodedAmount = getEncodedAmount(p);
+      const onHandAmount = encoded ? (amount - encodedAmount) : amount;
+
+      let estate = acc.find(e => e.name === estateName);
+      if (!estate) {
+        estate = {
+          name: estateName,
+          count: 0,
+          encodedCount: 0,
+          onHandCount: 0,
+          totalAmount: 0,
+          encodedAmount: 0,
+          onHandAmount: 0,
+          referrors: {}
+        };
+        acc.push(estate);
+      }
+      estate.count++;
+      estate.totalAmount += amount;
+      estate.encodedAmount += encodedAmount;
+      estate.onHandAmount += onHandAmount;
+      if (encoded) {
+        estate.encodedCount++;
+      } else {
+        estate.onHandCount++;
+      }
+
+      if (!estate.referrors[refName]) {
+        estate.referrors[refName] = {
+          name: refName,
+          count: 0,
+          encodedCount: 0,
+          onHandCount: 0,
+          totalAmount: 0,
+          encodedAmount: 0,
+          onHandAmount: 0
+        };
+      }
+      const refBreakdown = estate.referrors[refName];
+      refBreakdown.count++;
+      refBreakdown.totalAmount += amount;
+      refBreakdown.encodedAmount += encodedAmount;
+      refBreakdown.onHandAmount += onHandAmount;
+      if (encoded) {
+        refBreakdown.encodedCount++;
+      } else {
+        refBreakdown.onHandCount++;
+      }
+
+      return acc;
+    }, []).sort((a, b) => b.totalAmount - a.totalAmount);
+
+    // Sort each estate's referrors by total amount (desc) for display
+    byEstate.forEach(e => {
+      e.referrors = Object.values(e.referrors).sort((a, b) => b.totalAmount - a.totalAmount);
+    });
+
     setAnalytics({
       totalPayins: filteredPayins.length,
       totalAmount,
       totalAmountEncoded,
       totalAmountOnHand,
       byReferror,
-      byMentor
+      byMentor,
+      byEstate
     });
   };
 
@@ -296,8 +406,17 @@ const Analytics = ({ currentUser }) => {
       startDate: '',
       endDate: '',
       referror: '',
-      mentor: ''
+      mentor: '',
+      estate: ''
     });
+  };
+
+  const toggleEstateExpansion = (estateName) => {
+    if (expandedEstate === estateName) {
+      setExpandedEstate(null);
+    } else {
+      setExpandedEstate(estateName);
+    }
   };
 
   const toggleReferrorExpansion = (referrorName) => {
@@ -335,12 +454,13 @@ const Analytics = ({ currentUser }) => {
     
     // Filters info
     let filtersText = 'All Filters';
-    if (filters.startDate || filters.endDate || filters.referror || filters.mentor) {
+    if (filters.startDate || filters.endDate || filters.referror || filters.mentor || filters.estate) {
       filtersText = 'Filters: ';
       if (filters.startDate) filtersText += `From ${filters.startDate} `;
       if (filters.endDate) filtersText += `To ${filters.endDate} `;
-      if (filters.referror) filtersText += `Referror: ${filters.referror} `;
+      if (filters.referror) filtersText += `Affiliate: ${filters.referror} `;
       if (filters.mentor) filtersText += `Mentor: ${filters.mentor}`;
+      if (filters.estate) filtersText += `Estate: ${filters.estate}`;
     }
     doc.text(filtersText, 14, 25);
     
@@ -353,8 +473,8 @@ const Analytics = ({ currentUser }) => {
     doc.setTextColor(80, 80, 80);
     
     const summaryData = [
-      ['Total Payins', analytics.totalPayins.toString()],
-      ['Total Amount', `₱${analytics.totalAmount.toLocaleString()}`],
+      ['Total Package Sold', analytics.totalPayins.toString()],
+      ['Total Sales', `₱${analytics.totalAmount.toLocaleString()}`],
       ['Total Encoded Amount', `₱${analytics.totalAmountEncoded.toLocaleString()}`],
       ['Total Cash On-Hand', `₱${analytics.totalAmountOnHand.toLocaleString()}`],
       ['Encoding Rate', `${analytics.totalAmount > 0 ? ((analytics.totalAmountEncoded / analytics.totalAmount) * 100).toFixed(1) : 0}%`]
@@ -369,25 +489,22 @@ const Analytics = ({ currentUser }) => {
       margin: { left: 14, right: 14 }
     });
     
-    // Performance by Referror
+    // Performance by Affiliate
     const referrorY = doc.lastAutoTable ? doc.lastAutoTable.finalY + 15 : 60;
     doc.setFontSize(16);
     doc.setTextColor(30, 30, 30);
-    doc.text('Performance by Referror', 14, referrorY);
+    doc.text('Performance by Affiliate', 14, referrorY);
     
     if (analytics.byReferror.length > 0) {
       const referrorData = analytics.byReferror.map(ref => [
         ref.name,
         ref.count.toString(),
-        `₱${ref.totalAmount.toLocaleString()}`,
-        `₱${ref.encodedAmount.toLocaleString()}`,
-        `₱${ref.onHandAmount.toLocaleString()}`,
-        `${ref.totalAmount > 0 ? ((ref.encodedAmount / ref.totalAmount) * 100).toFixed(1) : 0}%`
+        `₱${ref.totalAmount.toLocaleString()}`
       ]);
       
       autoTable(doc, {
         startY: referrorY + 5,
-        head: [['Referror', 'Total Payins', 'Total Amount', 'Encoded Amount', 'Cash On-Hand', 'Encoding %']],
+        head: [['Affiliate', 'Packages', 'Total Amount']],
         body: referrorData,
         theme: 'grid',
         headStyles: { fillColor: [59, 130, 246] },
@@ -413,14 +530,40 @@ const Analytics = ({ currentUser }) => {
       
       autoTable(doc, {
         startY: mentorY + 5,
-        head: [['Mentor', 'Total Payins', 'Total Amount', 'Encoded Amount', 'Cash On-Hand', 'Encoding %']],
+        head: [['Mentor', 'Total Package Sold', 'Total Sales', 'Encoded Amount', 'Cash On-Hand', 'Encoding %']],
         body: mentorData,
         theme: 'grid',
         headStyles: { fillColor: [139, 92, 246] },
         margin: { left: 14, right: 14 }
       });
     }
-    
+
+    // Performance by Estate
+    const estateY = doc.lastAutoTable ? doc.lastAutoTable.finalY + 15 : mentorY + 20;
+    doc.setFontSize(16);
+    doc.setTextColor(30, 30, 30);
+    doc.text('Performance by Estate', 14, estateY);
+
+    if (analytics.byEstate.length > 0) {
+      const estateData = analytics.byEstate.map(estate => [
+        estate.name,
+        estate.count.toString(),
+        `₱${estate.totalAmount.toLocaleString()}`,
+        `₱${estate.encodedAmount.toLocaleString()}`,
+        `₱${estate.onHandAmount.toLocaleString()}`,
+        `${estate.totalAmount > 0 ? ((estate.encodedAmount / estate.totalAmount) * 100).toFixed(1) : 0}%`
+      ]);
+
+      autoTable(doc, {
+        startY: estateY + 5,
+        head: [['Estate', 'Total Package Sold', 'Total Sales', 'Encoded Amount', 'Cash On-Hand', 'Encoding %']],
+        body: estateData,
+        theme: 'grid',
+        headStyles: { fillColor: [16, 185, 129] },
+        margin: { left: 14, right: 14 }
+      });
+    }
+
     // Footer
     const totalPages = doc.internal.getNumberOfPages();
     for (let i = 1; i <= totalPages; i++) {
@@ -441,38 +584,33 @@ const Analytics = ({ currentUser }) => {
     const summaryData = [
       ['Payin Analytics Report'],
       ['Generated on:', new Date().toLocaleDateString()],
-      ['Filters:', filters.startDate || filters.endDate || filters.referror || filters.mentor ? 
-        `Start: ${filters.startDate || 'All'}, End: ${filters.endDate || 'All'}, Referror: ${filters.referror || 'All'}, Mentor: ${filters.mentor || 'All'}` : 
+      ['Filters:', filters.startDate || filters.endDate || filters.referror || filters.mentor || filters.estate ?
+        `Start: ${filters.startDate || 'All'}, End: ${filters.endDate || 'All'}, Referror: ${filters.referror || 'All'}, Mentor: ${filters.mentor || 'All'}, Estate: ${filters.estate || 'All'}` :
         'All Filters'
       ],
       [],
       ['Summary Statistics'],
       ['Metric', 'Value'],
-      ['Total Payins', analytics.totalPayins],
-      ['Total Amount', analytics.totalAmount],
+      ['Total Package Sold', analytics.totalPayins],
+      ['Total Sales', analytics.totalAmount],
       ['Total Encoded Amount', analytics.totalAmountEncoded],
       ['Total Cash On-Hand', analytics.totalAmountOnHand],
       ['Encoding Rate', analytics.totalAmount > 0 ? ((analytics.totalAmountEncoded / analytics.totalAmount) * 100).toFixed(1) + '%' : '0%'],
       []
     ];
     
-    // Performance by Referror Sheet
+    // Performance by Affiliate Sheet
     const referrorData = [
-      ['Performance by Referror'],
+      ['Performance by Affiliate'],
       [],
-      ['Referror', 'Total Payins', 'Total Amount', 'Encoded Amount', 'Cash On-Hand', 'Encoded Count', 'On-Hand Count', 'Encoding %']
+      ['Affiliate', 'Packages', 'Total Amount']
     ];
     
     analytics.byReferror.forEach(ref => {
       referrorData.push([
         ref.name,
         ref.count,
-        ref.totalAmount,
-        ref.encodedAmount,
-        ref.onHandAmount,
-        ref.encodedCount,
-        ref.onHandCount,
-        ref.totalAmount > 0 ? ((ref.encodedAmount / ref.totalAmount) * 100).toFixed(1) + '%' : '0%'
+        ref.totalAmount
       ]);
     });
     
@@ -480,7 +618,7 @@ const Analytics = ({ currentUser }) => {
     const mentorData = [
       ['Performance by Mentor'],
       [],
-      ['Mentor', 'Total Payins', 'Total Amount', 'Encoded Amount', 'Cash On-Hand', 'Encoded Count', 'On-Hand Count', 'Encoding %']
+      ['Mentor', 'Total Package Sold', 'Total Sales', 'Encoded Amount', 'Cash On-Hand', 'Encoded Count', 'On-Hand Count', 'Encoding %']
     ];
     
     analytics.byMentor.forEach(mentor => {
@@ -495,15 +633,37 @@ const Analytics = ({ currentUser }) => {
         mentor.totalAmount > 0 ? ((mentor.encodedAmount / mentor.totalAmount) * 100).toFixed(1) + '%' : '0%'
       ]);
     });
-    
+
+    // Performance by Estate Sheet
+    const estateData = [
+      ['Performance by Estate'],
+      [],
+      ['Estate', 'Total Package Sold', 'Total Sales', 'Encoded Amount', 'Cash On-Hand', 'Encoded Count', 'On-Hand Count', 'Encoding %']
+    ];
+
+    analytics.byEstate.forEach(estate => {
+      estateData.push([
+        estate.name,
+        estate.count,
+        estate.totalAmount,
+        estate.encodedAmount,
+        estate.onHandAmount,
+        estate.encodedCount,
+        estate.onHandCount,
+        estate.totalAmount > 0 ? ((estate.encodedAmount / estate.totalAmount) * 100).toFixed(1) + '%' : '0%'
+      ]);
+    });
+
     const summarySheet = XLSX.utils.aoa_to_sheet(summaryData);
     const referrorSheet = XLSX.utils.aoa_to_sheet(referrorData);
     const mentorSheet = XLSX.utils.aoa_to_sheet(mentorData);
-    
+    const estateSheet = XLSX.utils.aoa_to_sheet(estateData);
+
     XLSX.utils.book_append_sheet(workbook, summarySheet, 'Summary');
-    XLSX.utils.book_append_sheet(workbook, referrorSheet, 'By Referror');
+    XLSX.utils.book_append_sheet(workbook, referrorSheet, 'By Affiliate');
     XLSX.utils.book_append_sheet(workbook, mentorSheet, 'By Mentor');
-    
+    XLSX.utils.book_append_sheet(workbook, estateSheet, 'By Estate');
+
     XLSX.writeFile(workbook, `payin-analytics-${new Date().toISOString().split('T')[0]}.xlsx`);
   };
 
@@ -519,7 +679,15 @@ const Analytics = ({ currentUser }) => {
           </h1>
         </div>
         
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={toggleAllNumbers}
+            className="px-4 py-2 bg-gradient-to-r from-gray-700 to-gray-800 hover:from-gray-600 hover:to-gray-700 text-white font-semibold rounded-md flex items-center gap-2 border border-gray-600/50 transition-all shadow-md"
+            title={allVisible ? "Hide all numbers" : "Show all numbers"}
+          >
+            {allVisible ? <EyeOff className="w-4 h-4 text-yellow-400" /> : <Eye className="w-4 h-4 text-yellow-400" />}
+            <span>{allVisible ? 'Hide Numbers' : 'Show Numbers'}</span>
+          </button>
           <button
             onClick={downloadPDF}
             className="px-4 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-700 hover:to-red-800 text-white font-bold rounded-md flex items-center gap-2 transition-all"
@@ -547,7 +715,7 @@ const Analytics = ({ currentUser }) => {
           <Filter className="w-5 h-5 text-yellow-400" />
           <h2 className="text-xl font-bold text-white">Filters</h2>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4">
           <div>
             <label className="block text-sm text-gray-400 mb-1">Start Date</label>
             <input
@@ -567,13 +735,13 @@ const Analytics = ({ currentUser }) => {
             />
           </div>
           <div>
-            <label className="block text-sm text-gray-400 mb-1">Referror</label>
+            <label className="block text-sm text-gray-400 mb-1">Affiliate</label>
             <select
               value={filters.referror}
               onChange={(e) => setFilters({ ...filters, referror: e.target.value })}
               className="w-full px-3 py-2 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500"
             >
-              <option value="">All Referrors</option>
+              <option value="">All Affiliates</option>
               {referrors.map(r => (
                 <option key={r.id} value={r.name}>{r.name}</option>
               ))}
@@ -590,6 +758,20 @@ const Analytics = ({ currentUser }) => {
               {mentors.map(m => (
                 <option key={m.id} value={m.name}>{m.name}</option>
               ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-sm text-gray-400 mb-1">Estate</label>
+            <select
+              value={filters.estate}
+              onChange={(e) => setFilters({ ...filters, estate: e.target.value })}
+              className="w-full px-3 py-2 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500"
+            >
+              <option value="">All Estates</option>
+              {estates.map(e => (
+                <option key={e.id} value={e.name}>{e.name}</option>
+              ))}
+              <option value="Unassigned">Unassigned</option>
             </select>
           </div>
         </div>
@@ -611,8 +793,21 @@ const Analytics = ({ currentUser }) => {
           transition={{ delay: 0.1 }}
           className="bg-gradient-to-br from-yellow-900/20 to-yellow-800/10 border border-yellow-600/20 rounded-xl p-6"
         >
-          <p className="text-gray-400 text-sm mb-2">Total Payins</p>
-          <p className="text-4xl font-bold text-yellow-400">{analytics.totalPayins}</p>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-gray-400 text-sm">Total Package Sold</p>
+            <button
+              type="button"
+              onClick={() => toggleCardVisibility('packageSold')}
+              className="text-gray-400 hover:text-yellow-400 p-1.5 rounded-md hover:bg-yellow-500/10 transition-colors"
+              title={showNumbers.packageSold ? "Hide number" : "Show number"}
+              aria-label={showNumbers.packageSold ? "Hide number" : "Show number"}
+            >
+              {showNumbers.packageSold ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4 text-yellow-500" />}
+            </button>
+          </div>
+          <p className="text-4xl font-bold text-yellow-400 tracking-wide">
+            {showNumbers.packageSold ? analytics.totalPayins : '••••••'}
+          </p>
         </motion.div>
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -620,8 +815,21 @@ const Analytics = ({ currentUser }) => {
           transition={{ delay: 0.2 }}
           className="bg-gradient-to-br from-green-900/20 to-green-800/10 border border-green-600/20 rounded-xl p-6"
         >
-          <p className="text-gray-400 text-sm mb-2">Total Amount</p>
-          <p className="text-4xl font-bold text-green-400">₱{analytics.totalAmount.toLocaleString()}</p>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-gray-400 text-sm">Total Sales</p>
+            <button
+              type="button"
+              onClick={() => toggleCardVisibility('totalSales')}
+              className="text-gray-400 hover:text-green-400 p-1.5 rounded-md hover:bg-green-500/10 transition-colors"
+              title={showNumbers.totalSales ? "Hide number" : "Show number"}
+              aria-label={showNumbers.totalSales ? "Hide number" : "Show number"}
+            >
+              {showNumbers.totalSales ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4 text-green-500" />}
+            </button>
+          </div>
+          <p className="text-4xl font-bold text-green-400 tracking-wide">
+            {showNumbers.totalSales ? `₱${analytics.totalAmount.toLocaleString()}` : '₱••••••'}
+          </p>
         </motion.div>
         <motion.div
           initial={{ opacity: 0, y: 20 }}
@@ -629,12 +837,27 @@ const Analytics = ({ currentUser }) => {
           transition={{ delay: 0.3 }}
           className="bg-gradient-to-br from-blue-900/20 to-blue-800/10 border border-blue-600/20 rounded-xl p-6"
         >
-          <p className="text-gray-400 text-sm mb-2">Total Encoded Amount</p>
-          <p className="text-4xl font-bold text-blue-400">₱{analytics.totalAmountEncoded.toLocaleString()}</p>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-gray-400 text-sm">Total Encoded Amount</p>
+            <button
+              type="button"
+              onClick={() => toggleCardVisibility('encodedAmount')}
+              className="text-gray-400 hover:text-blue-400 p-1.5 rounded-md hover:bg-blue-500/10 transition-colors"
+              title={showNumbers.encodedAmount ? "Hide number" : "Show number"}
+              aria-label={showNumbers.encodedAmount ? "Hide number" : "Show number"}
+            >
+              {showNumbers.encodedAmount ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4 text-blue-500" />}
+            </button>
+          </div>
+          <p className="text-4xl font-bold text-blue-400 tracking-wide">
+            {showNumbers.encodedAmount ? `₱${analytics.totalAmountEncoded.toLocaleString()}` : '₱••••••'}
+          </p>
           <p className="text-sm text-gray-500 mt-2">
-            {analytics.totalAmount > 0 
-              ? `${((analytics.totalAmountEncoded / analytics.totalAmount) * 100).toFixed(1)}% of total`
-              : 'No data'
+            {showNumbers.encodedAmount 
+              ? (analytics.totalAmount > 0 
+                  ? `${((analytics.totalAmountEncoded / analytics.totalAmount) * 100).toFixed(1)}% of total`
+                  : 'No data')
+              : '••% of total'
             }
           </p>
         </motion.div>
@@ -644,12 +867,27 @@ const Analytics = ({ currentUser }) => {
           transition={{ delay: 0.4 }}
           className="bg-gradient-to-br from-red-900/20 to-red-800/10 border border-red-600/20 rounded-xl p-6"
         >
-          <p className="text-gray-400 text-sm mb-2">Total Cash On-Hand</p>
-          <p className="text-4xl font-bold text-red-400">₱{analytics.totalAmountOnHand.toLocaleString()}</p>
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-gray-400 text-sm">Total Cash On-Hand</p>
+            <button
+              type="button"
+              onClick={() => toggleCardVisibility('cashOnHand')}
+              className="text-gray-400 hover:text-red-400 p-1.5 rounded-md hover:bg-red-500/10 transition-colors"
+              title={showNumbers.cashOnHand ? "Hide number" : "Show number"}
+              aria-label={showNumbers.cashOnHand ? "Hide number" : "Show number"}
+            >
+              {showNumbers.cashOnHand ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4 text-red-500" />}
+            </button>
+          </div>
+          <p className="text-4xl font-bold text-red-400 tracking-wide">
+            {showNumbers.cashOnHand ? `₱${analytics.totalAmountOnHand.toLocaleString()}` : '₱••••••'}
+          </p>
           <p className="text-sm text-gray-500 mt-2">
-            {analytics.totalAmount > 0 
-              ? `${((analytics.totalAmountOnHand / analytics.totalAmount) * 100).toFixed(1)}% of total`
-              : 'No data'
+            {showNumbers.cashOnHand 
+              ? (analytics.totalAmount > 0 
+                  ? `${((analytics.totalAmountOnHand / analytics.totalAmount) * 100).toFixed(1)}% of total`
+                  : 'No data')
+              : '••% of total'
             }
           </p>
         </motion.div>
@@ -663,7 +901,7 @@ const Analytics = ({ currentUser }) => {
         className="bg-gradient-to-br from-gray-800 to-gray-900 border border-yellow-600/20 rounded-xl p-6"
       >
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-2xl font-bold text-yellow-400">Performance by Referror</h2>
+          <h2 className="text-2xl font-bold text-yellow-400">Performance by Affiliate</h2>
           <span className="text-sm text-gray-400">Sorted by highest total amount</span>
         </div>
 
@@ -671,7 +909,7 @@ const Analytics = ({ currentUser }) => {
         <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mb-6">
           <div className="text-sm text-gray-400">
             Showing <span className="font-bold text-yellow-400">{getCurrentReferrorItems().length}</span> of{' '}
-            <span className="font-bold text-yellow-400">{analytics.byReferror.length}</span> referrors
+            <span className="font-bold text-yellow-400">{analytics.byReferror.length}</span> affiliates
           </div>
           
           <div className="flex items-center gap-4">
@@ -731,25 +969,14 @@ const Analytics = ({ currentUser }) => {
                       </button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-3">
-                    <div className="text-center">
-                      <p className="text-sm text-gray-400">Encoded Amount</p>
-                      <p className="text-lg font-bold text-blue-400">₱{ref.encodedAmount.toLocaleString()}</p>
-                      <p className="text-xs text-gray-500">
-                        {ref.encodedCount} payins • {ref.totalAmount > 0 ? `${((ref.encodedAmount/ref.totalAmount)*100).toFixed(0)}%` : '0%'}
-                      </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
+                    <div className="text-center bg-gray-800/40 py-2.5 px-4 rounded-lg border border-gray-700/50">
+                      <p className="text-sm text-gray-400">Total Amount</p>
+                      <p className="text-xl font-bold text-green-400">₱{ref.totalAmount.toLocaleString()}</p>
                     </div>
-                    <div className="text-center">
-                      <p className="text-sm text-gray-400">Cash On-Hand</p>
-                      <p className="text-lg font-bold text-red-400">₱{ref.onHandAmount.toLocaleString()}</p>
-                      <p className="text-xs text-gray-500">
-                        {ref.onHandCount} payins • {ref.totalAmount > 0 ? `${((ref.onHandAmount/ref.totalAmount)*100).toFixed(0)}%` : '0%'}
-                      </p>
-                    </div>
-                    <div className="text-center">
-                      <p className="text-sm text-gray-400">Total Payins</p>
-                      <p className="text-lg font-bold text-yellow-400">{ref.count}</p>
-                      <p className="text-xs text-gray-500">All time</p>
+                    <div className="text-center bg-gray-800/40 py-2.5 px-4 rounded-lg border border-gray-700/50">
+                      <p className="text-sm text-gray-400">Packages</p>
+                      <p className="text-xl font-bold text-yellow-400">{ref.count}</p>
                     </div>
                   </div>
                 </div>
@@ -880,6 +1107,120 @@ const Analytics = ({ currentUser }) => {
         )}
       </motion.div>
 
+      {/* By Estate */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.55 }}
+        className="bg-gradient-to-br from-gray-800 to-gray-900 border border-yellow-600/20 rounded-xl p-6"
+      >
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-2xl font-bold text-yellow-400">Performance by Estate</h2>
+          <span className="text-sm text-gray-400">Sorted by highest total amount</span>
+        </div>
+
+        <div className="space-y-3">
+          {analytics.byEstate.map((estate, index) => {
+            const isExpanded = expandedEstate === estate.name;
+
+            return (
+              <div key={index} className="bg-gray-900/50 border border-gray-700 rounded-lg">
+                <div className="p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-3">
+                      <span className="text-white font-semibold">{estate.name}</span>
+                      <button
+                        onClick={() => toggleEstateExpansion(estate.name)}
+                        className="flex items-center gap-1 text-xs text-yellow-400 hover:text-yellow-300"
+                      >
+                        {isExpanded ? (
+                          <>
+                            <ChevronUp className="w-4 h-4" />
+                            Hide Referrors
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="w-4 h-4" />
+                            Show Referrors
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <span className="text-emerald-400 font-bold">₱{estate.totalAmount.toLocaleString()}</span>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-3">
+                    <div className="text-center">
+                      <p className="text-sm text-gray-400">Encoded Amount</p>
+                      <p className="text-lg font-bold text-blue-400">₱{estate.encodedAmount.toLocaleString()}</p>
+                      <p className="text-xs text-gray-500">
+                        {estate.encodedCount} payins • {estate.totalAmount > 0 ? `${((estate.encodedAmount/estate.totalAmount)*100).toFixed(0)}%` : '0%'}
+                      </p>
+                    </div>
+                    <div className="text-center">
+                      <p className="text-sm text-gray-400">Cash On-Hand</p>
+                      <p className="text-lg font-bold text-red-400">₱{estate.onHandAmount.toLocaleString()}</p>
+                      <p className="text-xs text-gray-500">
+                        {estate.onHandCount} payins • {estate.totalAmount > 0 ? `${((estate.onHandAmount/estate.totalAmount)*100).toFixed(0)}%` : '0%'}
+                      </p>
+                    </div>
+                    <div className="text-center">
+                      <p className="text-sm text-gray-400">Total Package Sold</p>
+                      <p className="text-lg font-bold text-yellow-400">{estate.count}</p>
+                      <p className="text-xs text-gray-500">All time</p>
+                    </div>
+                    <div className="text-center">
+                      <p className="text-sm text-gray-400">Affiliates with Sales</p>
+                      <p className="text-lg font-bold text-emerald-400">{estate.referrors.length}</p>
+                      <p className="text-xs text-gray-500">In this estate</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Expanded referror breakdown */}
+                {isExpanded && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    className="overflow-hidden border-t border-gray-700"
+                  >
+                    <div className="p-4 bg-gray-950/50">
+                      <h4 className="text-lg font-semibold text-yellow-400 mb-3">Affiliate Breakdown</h4>
+                      {estate.referrors.length > 0 ? (
+                        <div className="space-y-2 max-h-60 overflow-y-auto pr-2">
+                          {estate.referrors.map((ref, refIndex) => (
+                            <div
+                              key={refIndex}
+                              className="flex items-center justify-between p-3 bg-gray-800/30 border border-gray-700 rounded-lg"
+                            >
+                              <div>
+                                <p className="font-medium text-white">{ref.name}</p>
+                                <p className="text-xs text-gray-500">{ref.count} payins</p>
+                              </div>
+                              <div className="text-right">
+                                <p className="text-lg font-bold text-emerald-400">₱{ref.totalAmount.toLocaleString()}</p>
+                                <div className="flex gap-2 text-sm">
+                                  <span className="text-blue-400">Enc: ₱{ref.encodedAmount.toLocaleString()}</span>
+                                  <span className="text-red-400">On-hand: ₱{ref.onHandAmount.toLocaleString()}</span>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-center text-gray-500 py-4">No sales in this estate</p>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </div>
+            );
+          })}
+          {analytics.byEstate.length === 0 && (
+            <p className="text-center text-gray-500 py-8">No data available</p>
+          )}
+        </div>
+      </motion.div>
+
       {/* By Mentor (No pagination) */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -934,7 +1275,7 @@ const Analytics = ({ currentUser }) => {
                       </p>
                     </div>
                     <div className="text-center">
-                      <p className="text-sm text-gray-400">Total Payins</p>
+                      <p className="text-sm text-gray-400">Total Package Sold</p>
                       <p className="text-lg font-bold text-yellow-400">{mentor.count}</p>
                       <p className="text-xs text-gray-500">All time</p>
                     </div>
@@ -1024,35 +1365,17 @@ const Analytics = ({ currentUser }) => {
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                <div className="bg-gray-900/50 p-4 rounded-lg border border-blue-600/30">
-                  <p className="text-sm text-gray-400">Encoded Amount</p>
-                  <p className="text-2xl font-bold text-blue-400">
-                    ₱{selectedReferrorDetails.encodedAmount.toLocaleString()}
-                  </p>
-                  <p className="text-xs text-gray-500">
-                    {selectedReferrorDetails.encodedCount} payins encoded
-                  </p>
-                </div>
-                <div className="bg-gray-900/50 p-4 rounded-lg border border-red-600/30">
-                  <p className="text-sm text-gray-400">Cash On-Hand</p>
-                  <p className="text-2xl font-bold text-red-400">
-                    ₱{selectedReferrorDetails.onHandAmount.toLocaleString()}
-                  </p>
-                  <p className="text-xs text-gray-500">
-                    {selectedReferrorDetails.onHandCount} payins pending
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
+                <div className="bg-gray-900/50 p-4 rounded-lg border border-green-600/30">
+                  <p className="text-sm text-gray-400">Total Amount</p>
+                  <p className="text-2xl font-bold text-green-400">
+                    ₱{selectedReferrorDetails.totalAmount.toLocaleString()}
                   </p>
                 </div>
                 <div className="bg-gray-900/50 p-4 rounded-lg border border-yellow-600/30">
-                  <p className="text-sm text-gray-400">Encoding Rate</p>
+                  <p className="text-sm text-gray-400">Packages</p>
                   <p className="text-2xl font-bold text-yellow-400">
-                    {selectedReferrorDetails.totalAmount > 0 
-                      ? `${((selectedReferrorDetails.encodedAmount / selectedReferrorDetails.totalAmount) * 100).toFixed(1)}%`
-                      : '0%'
-                    }
-                  </p>
-                  <p className="text-xs text-gray-500">
-                    of total amount encoded
+                    {selectedReferrorDetails.count}
                   </p>
                 </div>
               </div>

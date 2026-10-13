@@ -69,6 +69,9 @@ const getActionDetails = (currentUser, action, targetUser, changes) => {
       if (changes.old?.roleId !== changes.new?.roleId) {
         changeList.push(`role: "${changes.old?.roleId}" → "${changes.new?.roleId}"`);
       }
+      if (changes.old?.status !== changes.new?.status) {
+        changeList.push(`status: "${changes.old?.status || 'none'}" → "${changes.new?.status}"`);
+      }
       
       // Check for password change
       if (changes.new?.password) {
@@ -122,5 +125,14 @@ export const auditHelpers = {
   
   async logUserDelete(currentUser, deletedUser) {
     return await logUserAudit(currentUser, 'DELETE', deletedUser);
+  },
+
+  async logUserApproval(currentUser, targetUser, newStatus) {
+    const updatedUser = { ...targetUser, status: newStatus };
+    const changes = {
+      old: { status: targetUser.status || 'pending' },
+      new: { status: newStatus }
+    };
+    return await logUserAudit(currentUser, 'UPDATE', updatedUser, changes);
   }
 };

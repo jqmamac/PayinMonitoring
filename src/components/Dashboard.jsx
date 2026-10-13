@@ -531,7 +531,7 @@ const Dashboard = ({ currentUser }) => {
       bgGradient: 'from-yellow-900/20 to-yellow-800/10'
     },
     {
-      title: 'Total Amount',
+      title: 'Total Sales',
       value: `₱${stats.totalAmount.toLocaleString()}`,
       icon: TrendingUp,
       gradient: 'from-green-500 to-green-700',
@@ -922,7 +922,7 @@ const Dashboard = ({ currentUser }) => {
                       <div>
                         <p className="font-semibold text-white">{sale.name}</p>
                         <p className="text-sm text-gray-400">
-                          Referror: {sale.referror} | Mentor: {sale.mentor}
+                          Affiliate: {sale.referror} | Mentor: {sale.mentor}
                         </p>
                       </div>
                       <div className="text-right">

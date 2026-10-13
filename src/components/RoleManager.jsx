@@ -72,7 +72,7 @@ const RoleManager = ({ currentUser, roles }) => {
       });
       return;
     }
-    if (id === 'superadmin' || id === 'guest') {
+    if (id === 'superadmin') {
       toast({
         title: "Error",
         description: "Cannot delete default system roles",
@@ -123,7 +123,7 @@ const RoleManager = ({ currentUser, roles }) => {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {roles.map((role, index) => (
+        {roles.filter(role => role.id !== 'guest').map((role, index) => (
           <motion.div
             key={role.id}
             initial={{ opacity: 0, y: 20 }}
@@ -148,7 +148,7 @@ const RoleManager = ({ currentUser, roles }) => {
                     <Edit2 className="w-4 h-4" />
                   </Button>
                 )}
-                {hasPermission(currentUser, PERMISSIONS.ROLE_DELETE, roles) && role.id !== 'superadmin' && role.id !== 'guest' && (
+                {hasPermission(currentUser, PERMISSIONS.ROLE_DELETE, roles) && role.id !== 'superadmin' && (
                   <Button
                     size="sm"
                     onClick={() => handleDelete(role.id)}

@@ -11,6 +11,7 @@ import { db } from '@/lib/firebase';
 const ReferrorManager = ({ currentUser, roles }) => {
   const [referrors, setReferrors] = useState([]);
   const [filteredReferrors, setFilteredReferrors] = useState([]);
+  const [estates, setEstates] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingReferror, setEditingReferror] = useState(null);
@@ -23,18 +24,26 @@ const ReferrorManager = ({ currentUser, roles }) => {
 
   useEffect(() => {
     const referrorsRef = ref(db, 'referrors');
-    const unsubscribe = onValue(referrorsRef, (snapshot) => {
+    const estatesRef = ref(db, 'estates');
+    const unsubscribeRef = onValue(referrorsRef, (snapshot) => {
         const data = snapshot.val();
         const loadedReferrors = data ? Object.values(data) : [];
         setReferrors(loadedReferrors);
         setFilteredReferrors(loadedReferrors);
     });
-    return () => unsubscribe();
+    const unsubscribeEst = onValue(estatesRef, (snapshot) => {
+        const data = snapshot.val();
+        setEstates(data ? Object.values(data) : []);
+    });
+    return () => {
+        unsubscribeRef();
+        unsubscribeEst();
+    };
   }, []);
 
   useEffect(() => {
     filterReferrors();
-  }, [searchTerm, referrors]);
+  }, [searchTerm, referrors, estates]);
 
   // Calculate pagination when filteredReferrors changes
   useEffect(() => {
@@ -51,11 +60,14 @@ const ReferrorManager = ({ currentUser, roles }) => {
     if (!searchTerm) {
       setFilteredReferrors(referrors);
     } else {
-      const filtered = referrors.filter(referror =>
-        referror.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (referror.email || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (referror.phone || '').toLowerCase().includes(searchTerm.toLowerCase())
-      );
+      const term = searchTerm.toLowerCase();
+      const filtered = referrors.filter(referror => {
+        const estateName = estates.find(e => e.id === referror.estate)?.name || '';
+        return referror.name.toLowerCase().includes(term) ||
+          (referror.email || '').toLowerCase().includes(term) ||
+          (referror.phone || '').toLowerCase().includes(term) ||
+          estateName.toLowerCase().includes(term);
+      });
       setFilteredReferrors(filtered);
     }
   };
@@ -134,7 +146,7 @@ const ReferrorManager = ({ currentUser, roles }) => {
                 action: 'UPDATE',
                 entity: 'Referror',
                 entityId: editingReferror.id,
-                details: `Updated referror: ${referrorData.name}`,
+                details: `Updated affiliate: ${referrorData.name}`,
                 user: currentUser.name
             });
         } else {
@@ -148,7 +160,7 @@ const ReferrorManager = ({ currentUser, roles }) => {
                 action: 'CREATE',
                 entity: 'Referror',
                 entityId: newId,
-                details: `Created referror: ${referrorData.name}`,
+                details: `Created affiliate: ${referrorData.name}`,
                 user: currentUser.name
             });
         }
@@ -158,12 +170,12 @@ const ReferrorManager = ({ currentUser, roles }) => {
 
         toast({
             title: "Success",
-            description: `Referror ${action} successfully`,
+            description: `Affiliate ${action} successfully`,
         });
     } catch (error) {
         toast({
             title: "Error",
-            description: "Failed to save referror",
+            description: "Failed to save affiliate",
             variant: "destructive"
         });
     }
@@ -180,18 +192,18 @@ const ReferrorManager = ({ currentUser, roles }) => {
             action: 'DELETE',
             entity: 'Referror',
             entityId: id,
-            details: `Deleted referror: ${referror?.name || 'Unknown'}`,
+            details: `Deleted affiliate: ${referror?.name || 'Unknown'}`,
             user: currentUser.name
         });
 
         toast({
             title: "Success",
-            description: "Referror deleted successfully",
+            description: "Affiliate deleted successfully",
         });
     } catch (error) {
          toast({
             title: "Error",
-            description: "Failed to delete referror",
+            description: "Failed to delete affiliate",
             variant: "destructive"
         });
     }
@@ -214,7 +226,7 @@ const ReferrorManager = ({ currentUser, roles }) => {
             <Users className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-4xl font-bold bg-gradient-to-r from-yellow-400 to-yellow-600 bg-clip-text text-transparent">
-            Referror Manager
+            Affiliate Manager
           </h1>
         </div>
         {hasPermission(currentUser, PERMISSIONS.REFERROR_ADD, roles) && (
@@ -226,7 +238,7 @@ const ReferrorManager = ({ currentUser, roles }) => {
             className="bg-gradient-to-r from-yellow-500 to-yellow-700 hover:from-yellow-600 hover:to-yellow-800 text-black font-bold shadow-lg hover:shadow-yellow-500/50 transition-all duration-300"
           >
             <Plus className="w-5 h-5 mr-2" />
-            Add Referror
+            Add Affiliate
           </Button>
         )}
       </div>
@@ -237,7 +249,7 @@ const ReferrorManager = ({ currentUser, roles }) => {
           <div className="relative">
             <input
               type="text"
-              placeholder="Search referrors by name, email, or phone..."
+              placeholder="Search affiliates by name, email, or phone..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full pl-10 pr-4 py-3 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500"
@@ -252,7 +264,7 @@ const ReferrorManager = ({ currentUser, roles }) => {
         <div className="flex flex-col sm:flex-row justify-between items-center gap-4 mb-6">
           <div className="text-sm text-gray-400">
             Showing <span className="font-bold text-yellow-400">{getCurrentItems().length}</span> of{' '}
-            <span className="font-bold text-yellow-400">{filteredReferrors.length}</span> referrors
+            <span className="font-bold text-yellow-400">{filteredReferrors.length}</span> affiliates
           </div>
           
           <div className="flex items-center gap-4">
@@ -315,6 +327,7 @@ const ReferrorManager = ({ currentUser, roles }) => {
               <p className="text-gray-400 text-sm mb-3">{referror.email}</p>
               <div className="pt-3 border-t border-gray-700">
                 <p className="text-xs text-gray-500">Phone: {referror.phone}</p>
+                <p className="text-xs text-gray-500 mt-1">Estate: <span className="text-emerald-400">{estates.find(e => e.id === referror.estate)?.name || 'Unassigned'}</span></p>
                 <p className="text-xs text-gray-500 mt-1">Status: <span className="text-green-400">{referror.status}</span></p>
               </div>
             </motion.div>
@@ -324,7 +337,7 @@ const ReferrorManager = ({ currentUser, roles }) => {
         {getCurrentItems().length === 0 && (
           <div className="bg-gradient-to-br from-gray-800 to-gray-900 border border-yellow-600/20 rounded-xl p-12 text-center">
             <Users className="w-16 h-16 text-gray-600 mx-auto mb-4" />
-            <p className="text-gray-400">No referrors found</p>
+            <p className="text-gray-400">No affiliates found</p>
           </div>
         )}
 
@@ -412,6 +425,7 @@ const ReferrorManager = ({ currentUser, roles }) => {
         }}
         onSave={handleSave}
         editingReferror={editingReferror}
+        estates={estates}
       />
     </div>
   );

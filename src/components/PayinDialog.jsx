@@ -203,14 +203,14 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
           </div>
           
           <div>
-            <Label className="text-gray-300">Referror *</Label>
+            <Label className="text-gray-300">Affiliate *</Label>
             <select
               value={formData.referror}
               onChange={(e) => setFormData({ ...formData, referror: e.target.value })}
               className="w-full mt-1 px-3 py-2 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500"
               required
             >
-              <option value="">Select Referror</option>
+              <option value="">Select Affiliate</option>
               {referrorsList.map((ref) => (
                 <option key={ref.id} value={ref.name}>{ref.name}</option>
               ))}
