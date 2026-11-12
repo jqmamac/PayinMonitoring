@@ -4,13 +4,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { PlusCircle, Calendar, DollarSign, ShieldCheck, AlertCircle } from 'lucide-react';
-import { getTodayDate } from '@/lib/utils';
+import { PlusCircle, Calendar, DollarSign, ShieldCheck, AlertCircle, Layers, CheckCircle, Clock } from 'lucide-react';
+import { getTodayDate, getPayinGroupSummary } from '@/lib/utils';
 import { isSuperAdmin } from '@/lib/permissions';
 
-const AddAmountDialog = ({ isOpen, onClose, onSave, payin, currentUser }) => {
+const AddAmountDialog = ({ isOpen, onClose, onSave, payin, allPayins = [], currentUser }) => {
   const isSuper = isSuperAdmin(currentUser);
   const today = getTodayDate();
+  const groupSummary = payin ? getPayinGroupSummary(payin, allPayins) : { count: 1, totalAmount: 0, related: [] };
 
   const [formData, setFormData] = useState({
     amount: '',
@@ -176,7 +177,7 @@ const AddAmountDialog = ({ isOpen, onClose, onSave, payin, currentUser }) => {
         </div>
 
         {/* Locked Details Summary Card */}
-        <div className="bg-gray-900/80 border border-emerald-600/20 rounded-xl p-3.5 space-y-2">
+        <div className="bg-gray-900/80 border border-emerald-600/20 rounded-xl p-3.5 space-y-3">
           <div className="flex items-center justify-between text-xs text-gray-400 border-b border-gray-800 pb-1.5">
             <span className="flex items-center gap-1.5 font-medium text-emerald-300">
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
@@ -187,7 +188,7 @@ const AddAmountDialog = ({ isOpen, onClose, onSave, payin, currentUser }) => {
             </span>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-sm pt-1">
+          <div className="grid grid-cols-2 gap-2 text-sm pt-0.5">
             <div>
               <span className="text-gray-400 text-xs block">Client Name</span>
               <span className="font-semibold text-white">{payin.name}</span>
@@ -201,10 +202,55 @@ const AddAmountDialog = ({ isOpen, onClose, onSave, payin, currentUser }) => {
               <span className="text-gray-200">{payin.mentor || 'None'}</span>
             </div>
             <div>
-              <span className="text-gray-400 text-xs block">Previous Amount</span>
-              <span className="text-yellow-400 font-semibold">₱{payin.amount}</span>
+              <span className="text-gray-400 text-xs block">Total Recorded So Far</span>
+              <span className="text-yellow-400 font-bold">
+                ₱{groupSummary.totalAmount > 0 ? groupSummary.totalAmount.toLocaleString() : (parseFloat(payin.amount) || 0).toLocaleString()}
+              </span>
             </div>
           </div>
+
+          {/* Existing Payments List with dates and amounts */}
+          {groupSummary.related.length > 0 && (
+            <div className="border-t border-gray-800 pt-2.5">
+              <div className="flex items-center justify-between text-xs font-semibold text-purple-300 mb-2">
+                <span className="flex items-center gap-1">
+                  <Layers className="w-3.5 h-3.5 text-purple-400" />
+                  Existing Payments ({groupSummary.related.length})
+                </span>
+                <span className="text-gray-400 text-[11px]">
+                  Total: <strong className="text-yellow-400">₱{groupSummary.totalAmount.toLocaleString()}</strong>
+                </span>
+              </div>
+              <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                {groupSummary.related.map((item, idx) => (
+                  <div
+                    key={item.id || idx}
+                    className="flex items-center justify-between p-2 bg-gray-950/60 rounded-lg border border-gray-800 text-xs"
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-gray-500 font-semibold">#{idx + 1}</span>
+                      <span className="font-bold text-yellow-400">₱{parseFloat(item.amount || 0).toLocaleString()}</span>
+                      <span className="text-gray-400 text-[11px] flex items-center gap-1">
+                        <Calendar className="w-3 h-3 text-purple-400 inline" />
+                        {item.date}
+                      </span>
+                    </div>
+                    <div>
+                      {item.isEncoded ? (
+                        <span className="text-green-400 text-[11px] flex items-center gap-0.5">
+                          <CheckCircle className="w-3 h-3 inline" /> Encoded
+                        </span>
+                      ) : (
+                        <span className="text-amber-400 text-[11px] flex items-center gap-0.5">
+                          <Clock className="w-3 h-3 inline" /> Pending
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">

@@ -863,6 +863,11 @@ const Dashboard = ({ currentUser }) => {
                             <div key={saleIndex} className="flex items-center justify-between p-2 bg-gray-800/30 rounded text-sm">
                               <div>
                                 <span className="text-white">{sale.name}</span>
+                                {sale.isAdditionalAmount && (
+                                  <span className="ml-2 px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded whitespace-nowrap">
+                                    + Amount
+                                  </span>
+                                )}
                                 <span className="text-gray-400 ml-2">• {sale.date}</span>
                               </div>
                               <div className="flex items-center gap-3">

@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Edit2, Trash2, Search, CheckCircle, XCircle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, PlusCircle } from 'lucide-react';
+import { Plus, Edit2, Trash2, Search, CheckCircle, XCircle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, PlusCircle, Layers, Calendar, ChevronDown, ChevronUp, Clock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import PayinDialog from '@/components/PayinDialog';
 import AddAmountDialog from '@/components/AddAmountDialog';
 import EncodeDialog from '@/components/EncodeDialog';
+import PaymentBreakdownDialog from '@/components/PaymentBreakdownDialog';
 import { hasPermission, PERMISSIONS, isSuperAdmin } from '@/lib/permissions';
+import { getPayinGroupSummary } from '@/lib/utils';
 import { ref, push, set, remove, onValue } from 'firebase/database';
 import { db } from '@/lib/firebase';
 
@@ -32,6 +34,9 @@ const PayinManager = ({ currentUser, roles }) => {
   const [selectedPayinForAddAmount, setSelectedPayinForAddAmount] = useState(null);
   const [isEncodeOpen, setIsEncodeOpen] = useState(false);
   const [selectedPayinForEncode, setSelectedPayinForEncode] = useState(null);
+  const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
+  const [selectedPayinForBreakdown, setSelectedPayinForBreakdown] = useState(null);
+  const [expandedRowIds, setExpandedRowIds] = useState(new Set());
   const { toast } = useToast();
 
   // Pagination state
@@ -291,6 +296,7 @@ const PayinManager = ({ currentUser, roles }) => {
       const newId = newPayinRef.key;
       // Retain all original payin data ("the rest same data na"), overriding amount and date
       const { id: _, ...baseData } = selectedPayinForAddAmount;
+      const rootPayinId = selectedPayinForAddAmount.rootPayinId || selectedPayinForAddAmount.relatedPayinId || selectedPayinForAddAmount.id;
       const record = {
         ...baseData,
         id: newId,
@@ -300,6 +306,7 @@ const PayinManager = ({ currentUser, roles }) => {
         encodedDate: amountData.isEncoded ? (amountData.encodedDate || amountData.date) : '',
         encodedAmount: amountData.isEncoded ? (amountData.encodedAmount || amountData.amount) : '',
         isAdditionalAmount: true,
+        rootPayinId: rootPayinId,
         relatedPayinId: selectedPayinForAddAmount.id,
         createdAt: new Date().toISOString()
       };
@@ -333,6 +340,23 @@ const PayinManager = ({ currentUser, roles }) => {
   const handleOpenEncode = (payin) => {
     setSelectedPayinForEncode(payin);
     setIsEncodeOpen(true);
+  };
+
+  const handleOpenBreakdown = (payin) => {
+    setSelectedPayinForBreakdown(payin);
+    setIsBreakdownOpen(true);
+  };
+
+  const toggleRowExpand = (id) => {
+    setExpandedRowIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
   };
 
   const handleSaveEncode = async (encodeData) => {
@@ -548,122 +572,241 @@ const PayinManager = ({ currentUser, roles }) => {
               </tr>
             </thead>
             <tbody>
-              {getCurrentItems().map((payin, index) => (
-                <motion.tr
-                  key={payin.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.05 }}
-                  className="border-b border-gray-800 hover:bg-gray-800/50 transition-all"
-                >
-                  <td className="py-4 px-4 text-white font-medium">
-                    <div className="flex items-center gap-2">
-                      <span>{payin.name}</span>
-                      {payin.isAdditionalAmount && (
-                        <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded whitespace-nowrap">
-                          + Amount
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="py-4 px-4">
-                    <span className="text-yellow-400 font-bold">₱{payin.amount}</span>
-                  </td>
-                  <td className="py-4 px-4">
-                    {payin.isEncoded ? (
-                      <div className="flex flex-col">
-                        <span className="text-green-400 font-bold">₱{payin.encodedAmount || payin.amount}</span>
-                        {payin.encodedAmount && payin.encodedAmount !== payin.amount && (
-                          <span className="text-xs text-gray-500">Partial encoding</span>
+              {getCurrentItems().map((payin, index) => {
+                const groupSummary = getPayinGroupSummary(payin, payins);
+                const isExpanded = expandedRowIds.has(payin.id);
+
+                return (
+                  <React.Fragment key={payin.id}>
+                    <motion.tr
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: index * 0.05 }}
+                      className="border-b border-gray-800 hover:bg-gray-800/50 transition-all"
+                    >
+                      <td className="py-4 px-4 text-white font-medium">
+                        <div className="flex flex-col gap-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span>{payin.name}</span>
+                            {payin.isAdditionalAmount && (
+                              <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded whitespace-nowrap">
+                                + Amount
+                              </span>
+                            )}
+                            {groupSummary.isMultiple && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenBreakdown(payin)}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-semibold rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40 hover:bg-purple-500/30 transition-all cursor-pointer shadow-sm"
+                                title="Click to view all payments and dates"
+                              >
+                                <Layers className="w-3 h-3 text-purple-400" />
+                                <span>{groupSummary.count} Payments</span>
+                              </button>
+                            )}
+                            {groupSummary.isMultiple && (
+                              <button
+                                type="button"
+                                onClick={() => toggleRowExpand(payin.id)}
+                                className="text-gray-400 hover:text-purple-300 p-0.5 rounded transition-colors"
+                                title={isExpanded ? "Collapse payment list" : "Expand inline payment list"}
+                              >
+                                {isExpanded ? <ChevronUp className="w-3.5 h-3.5 text-purple-400" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-4 px-4">
+                        <div className="flex flex-col">
+                          <span className="text-yellow-400 font-bold">₱{payin.amount}</span>
+                          {groupSummary.isMultiple && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenBreakdown(payin)}
+                              className="text-[11px] text-purple-300 hover:text-purple-200 text-left font-medium mt-0.5 flex items-center gap-0.5"
+                              title="View all amounts and dates"
+                            >
+                              <span>Total: ₱{groupSummary.totalAmount.toLocaleString()}</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-4 px-4">
+                        {payin.isEncoded ? (
+                          <div className="flex flex-col">
+                            <span className="text-green-400 font-bold">₱{payin.encodedAmount || payin.amount}</span>
+                            {payin.encodedAmount && payin.encodedAmount !== payin.amount && (
+                              <span className="text-xs text-gray-500">Partial encoding</span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-gray-500">Not encoded</span>
                         )}
-                      </div>
-                    ) : (
-                      <span className="text-gray-500">Not encoded</span>
-                    )}
-                  </td>
-                  <td className="py-4 px-4 text-gray-300">{payin.referror}</td>
-                  <td className="py-4 px-4 text-gray-300">{payin.mentor}</td>
-                  <td className="py-4 px-4 text-gray-400">{payin.date}</td>
-                  <td className="py-4 px-4">
-                    {payin.isEncoded ? (
-                      <div className="flex flex-col">
-                        <div className="flex items-center text-green-400 gap-1">
-                          <CheckCircle className="w-4 h-4" />
-                          <span className="text-xs">Encoded</span>
+                      </td>
+                      <td className="py-4 px-4 text-gray-300">{payin.referror}</td>
+                      <td className="py-4 px-4 text-gray-300">{payin.mentor}</td>
+                      <td className="py-4 px-4 text-gray-400">{payin.date}</td>
+                      <td className="py-4 px-4">
+                        {payin.isEncoded ? (
+                          <div className="flex flex-col">
+                            <div className="flex items-center text-green-400 gap-1">
+                              <CheckCircle className="w-4 h-4" />
+                              <span className="text-xs">Encoded</span>
+                            </div>
+                            <span className="text-xs text-gray-500">{payin.encodedDate}</span>
+                          </div>
+                        ) : (
+                          <div className="flex flex-col gap-1 items-start">
+                            <div className="flex items-center text-amber-400 gap-1">
+                              <XCircle className="w-4 h-4" />
+                              <span className="text-xs">Pending</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEncode(payin)}
+                              className="text-[11px] px-2 py-0.5 bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-300 border border-yellow-500/30 rounded font-medium transition-all"
+                              title="Mark as Encoded"
+                            >
+                              Encode
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-4 px-4">
+                        <div className="flex items-center gap-2">
+                          {/* Payment Breakdown / History Button */}
+                          <Button
+                            size="sm"
+                            onClick={() => handleOpenBreakdown(payin)}
+                            className="bg-purple-900/30 hover:bg-purple-900/60 text-purple-300 border border-purple-600/30"
+                            title="View Payment Breakdown & Dates"
+                          >
+                            <Layers className="w-4 h-4 mr-1 sm:mr-0" />
+                            <span className="hidden xl:inline text-xs ml-1 font-medium">History</span>
+                          </Button>
+
+                          {/* Add Amount is available for all users with payin_add permission or Super Admin */}
+                          {(hasPermission(currentUser, PERMISSIONS.PAYIN_ADD, roles) || isSuperAdmin(currentUser)) && (
+                            <Button
+                              size="sm"
+                              onClick={() => handleOpenAddAmount(payin)}
+                              className="bg-emerald-900/40 hover:bg-emerald-900/70 text-emerald-300 border border-emerald-600/40"
+                              title="Add Amount"
+                            >
+                              <PlusCircle className="w-4 h-4 mr-1 sm:mr-0" />
+                              <span className="hidden xl:inline text-xs ml-1 font-medium">Add Amount</span>
+                            </Button>
+                          )}
+
+                          {/* Quick Encode action button if payin is pending */}
+                          {!payin.isEncoded && (
+                            <Button
+                              size="sm"
+                              onClick={() => handleOpenEncode(payin)}
+                              className="bg-yellow-900/40 hover:bg-yellow-900/70 text-yellow-300 border border-yellow-600/40"
+                              title="Mark as Encoded"
+                            >
+                              <CheckCircle className="w-4 h-4" />
+                            </Button>
+                          )}
+
+                          {/* Edit Button is ONLY for Super Admin */}
+                          {isSuperAdmin(currentUser) && (
+                            <Button
+                              size="sm"
+                              onClick={() => handleEdit(payin)}
+                              className="bg-blue-900/30 hover:bg-blue-900/50 text-blue-400 border border-blue-600/30"
+                              title="Edit Payin (Super Admin only)"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </Button>
+                          )}
+
+                          {/* Delete Button is ONLY for Super Admin */}
+                          {isSuperAdmin(currentUser) && (
+                            <Button
+                              size="sm"
+                              onClick={() => handleDelete(payin.id)}
+                              className="bg-red-900/30 hover:bg-red-900/50 text-red-400 border border-red-600/30"
+                              title="Delete Payin (Super Admin only)"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          )}
                         </div>
-                        <span className="text-xs text-gray-500">{payin.encodedDate}</span>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col gap-1 items-start">
-                        <div className="flex items-center text-amber-400 gap-1">
-                          <XCircle className="w-4 h-4" />
-                          <span className="text-xs">Pending</span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEncode(payin)}
-                          className="text-[11px] px-2 py-0.5 bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-300 border border-yellow-500/30 rounded font-medium transition-all"
-                          title="Mark as Encoded"
-                        >
-                          Encode
-                        </button>
-                      </div>
+                      </td>
+                    </motion.tr>
+
+                    {/* Inline Payment Breakdown Row when expanded */}
+                    {isExpanded && groupSummary.isMultiple && (
+                      <tr className="bg-gray-900/95 border-b border-purple-500/30">
+                        <td colSpan={8} className="py-3 px-6">
+                          <div className="bg-gray-850 rounded-xl p-3.5 border border-purple-500/30 space-y-2.5 shadow-inner">
+                            <div className="flex flex-wrap items-center justify-between text-xs font-semibold text-purple-300 border-b border-gray-700/60 pb-2">
+                              <span className="flex items-center gap-1.5">
+                                <Layers className="w-4 h-4 text-purple-400" />
+                                Payment Breakdown for {payin.name} ({groupSummary.count} entries)
+                              </span>
+                              <div className="flex items-center gap-3 text-[11px]">
+                                <span>Total: <strong className="text-yellow-400">₱{groupSummary.totalAmount.toLocaleString()}</strong></span>
+                                <span>Encoded: <strong className="text-green-400">₱{groupSummary.totalEncoded.toLocaleString()}</strong></span>
+                                <span>On-Hand: <strong className="text-amber-400">₱{groupSummary.totalOnHand.toLocaleString()}</strong></span>
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                              {groupSummary.related.map((item, idx) => (
+                                <div
+                                  key={item.id || idx}
+                                  className={`p-2.5 rounded-lg border text-xs flex justify-between items-center transition-all ${
+                                    item.id === payin.id 
+                                      ? 'bg-purple-950/40 border-purple-500/50 shadow-sm' 
+                                      : 'bg-gray-900/70 border-gray-700/60'
+                                  }`}
+                                >
+                                  <div>
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-mono text-gray-500 text-[10px]">#{idx + 1}</span>
+                                      <span className="font-bold text-yellow-400">₱{parseFloat(item.amount || 0).toLocaleString()}</span>
+                                    </div>
+                                    <div className="text-gray-300 text-[11px] flex items-center gap-1 mt-0.5">
+                                      <Calendar className="w-3 h-3 text-purple-400 inline" />
+                                      <span>{item.date}</span>
+                                    </div>
+                                    <div className="text-[10px] text-gray-400 mt-0.5">
+                                      {idx === 0 && !item.isAdditionalAmount ? 'Initial Payin' : '+ Added Amount'}
+                                    </div>
+                                  </div>
+                                  <div className="text-right">
+                                    {item.isEncoded ? (
+                                      <span className="text-green-400 text-[11px] font-medium flex items-center gap-0.5 justify-end">
+                                        <CheckCircle className="w-3 h-3" /> Encoded
+                                      </span>
+                                    ) : (
+                                      <div className="flex flex-col items-end gap-1">
+                                        <span className="text-amber-400 text-[11px] font-medium flex items-center gap-0.5">
+                                          <Clock className="w-3 h-3" /> Pending
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => handleOpenEncode(item)}
+                                          className="text-[10px] px-1.5 py-0.5 bg-yellow-500/20 hover:bg-yellow-500/30 text-yellow-300 border border-yellow-500/30 rounded"
+                                        >
+                                          Encode
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
                     )}
-                  </td>
-                  <td className="py-4 px-4">
-                    <div className="flex items-center gap-2">
-                      {/* Add Amount is available for all users with payin_add permission or Super Admin */}
-                      {(hasPermission(currentUser, PERMISSIONS.PAYIN_ADD, roles) || isSuperAdmin(currentUser)) && (
-                        <Button
-                          size="sm"
-                          onClick={() => handleOpenAddAmount(payin)}
-                          className="bg-emerald-900/40 hover:bg-emerald-900/70 text-emerald-300 border border-emerald-600/40"
-                          title="Add Amount"
-                        >
-                          <PlusCircle className="w-4 h-4 mr-1 sm:mr-0" />
-                          <span className="hidden xl:inline text-xs ml-1 font-medium">Add Amount</span>
-                        </Button>
-                      )}
-
-                      {/* Quick Encode action button if payin is pending */}
-                      {!payin.isEncoded && (
-                        <Button
-                          size="sm"
-                          onClick={() => handleOpenEncode(payin)}
-                          className="bg-yellow-900/40 hover:bg-yellow-900/70 text-yellow-300 border border-yellow-600/40"
-                          title="Mark as Encoded"
-                        >
-                          <CheckCircle className="w-4 h-4" />
-                        </Button>
-                      )}
-
-                      {/* Edit Button is ONLY for Super Admin */}
-                      {isSuperAdmin(currentUser) && (
-                        <Button
-                          size="sm"
-                          onClick={() => handleEdit(payin)}
-                          className="bg-blue-900/30 hover:bg-blue-900/50 text-blue-400 border border-blue-600/30"
-                          title="Edit Payin (Super Admin only)"
-                        >
-                          <Edit2 className="w-4 h-4" />
-                        </Button>
-                      )}
-
-                      {/* Delete Button is ONLY for Super Admin */}
-                      {isSuperAdmin(currentUser) && (
-                        <Button
-                          size="sm"
-                          onClick={() => handleDelete(payin.id)}
-                          className="bg-red-900/30 hover:bg-red-900/50 text-red-400 border border-red-600/30"
-                          title="Delete Payin (Super Admin only)"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </Button>
-                      )}
-                    </div>
-                  </td>
-                </motion.tr>
-              ))}
+                  </React.Fragment>
+                );
+              })}
             </tbody>
           </table>
           {filteredPayins.length === 0 && (
@@ -771,6 +914,7 @@ const PayinManager = ({ currentUser, roles }) => {
         }}
         onSave={handleSaveNewAmount}
         payin={selectedPayinForAddAmount}
+        allPayins={payins}
         currentUser={currentUser}
       />
 
@@ -782,6 +926,20 @@ const PayinManager = ({ currentUser, roles }) => {
         }}
         onSave={handleSaveEncode}
         payin={selectedPayinForEncode}
+      />
+
+      <PaymentBreakdownDialog
+        isOpen={isBreakdownOpen}
+        onClose={() => {
+          setIsBreakdownOpen(false);
+          setSelectedPayinForBreakdown(null);
+        }}
+        payin={selectedPayinForBreakdown}
+        allPayins={payins}
+        currentUser={currentUser}
+        roles={roles}
+        onOpenAddAmount={handleOpenAddAmount}
+        onOpenEncode={handleOpenEncode}
       />
     </div>
   );

@@ -3,13 +3,15 @@ import { motion } from 'framer-motion';
 import { 
   BarChart3, Calendar, TrendingUp, Filter, Download, 
   FileText, FileSpreadsheet, Eye, EyeOff, ChevronDown, ChevronUp, X,
-  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight
+  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Layers
 } from 'lucide-react';
 import { ref, onValue } from 'firebase/database';
 import { db } from '@/lib/firebase';
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import PaymentBreakdownDialog from '@/components/PaymentBreakdownDialog';
+import { getPayinGroupSummary } from '@/lib/utils';
 
 const Analytics = ({ currentUser }) => {
   const [filters, setFilters] = useState({
@@ -35,6 +37,8 @@ const Analytics = ({ currentUser }) => {
   const [expandedReferror, setExpandedReferror] = useState(null);
   const [expandedEstate, setExpandedEstate] = useState(null);
   const [selectedReferrorDetails, setSelectedReferrorDetails] = useState(null);
+  const [selectedBreakdownPayin, setSelectedBreakdownPayin] = useState(null);
+  const [isBreakdownOpen, setIsBreakdownOpen] = useState(false);
 
   // Number visibility state for cards
   const [showNumbers, setShowNumbers] = useState({
@@ -1002,42 +1006,71 @@ const Analytics = ({ currentUser }) => {
                       <h4 className="text-lg font-semibold text-yellow-400 mb-3">Payin Details</h4>
                       {payinsForReferror.length > 0 ? (
                         <div className="space-y-2 max-h-60 overflow-y-auto pr-2">
-                          {payinsForReferror.map((payin, payinIndex) => (
-                            <div
-                              key={payinIndex}
-                              className="flex items-center justify-between p-3 bg-gray-800/30 border border-gray-700 rounded-lg"
-                            >
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <p className="font-medium text-white">{payin.name}</p>
-                                  {payin.isAdditionalAmount && (
-                                    <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded whitespace-nowrap">
-                                      + Amount
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="flex gap-4 text-sm text-gray-400">
-                                  <span>Mentor: {payin.mentor}</span>
-                                  <span>Date: {payin.date}</span>
-                                </div>
-                              </div>
-                              <div className="text-right">
-                                <p className="text-lg font-bold text-yellow-400">₱{payin.amount}</p>
-                                <div className="flex items-center gap-2 text-sm">
-                                  {isPayinEncoded(payin) ? (
-                                    <>
-                                      <span className="text-green-400">Encoded</span>
-                                      <span className="text-xs text-gray-500">
-                                        ₱{getEncodedAmount(payin).toLocaleString()}
+                          {payinsForReferror.map((payin, payinIndex) => {
+                            const groupSummary = getPayinGroupSummary(payin, payins);
+                            return (
+                              <div
+                                key={payinIndex}
+                                className="flex items-center justify-between p-3 bg-gray-800/30 border border-gray-700 rounded-lg"
+                              >
+                                <div>
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <p className="font-medium text-white">{payin.name}</p>
+                                    {payin.isAdditionalAmount && (
+                                      <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded whitespace-nowrap">
+                                        + Amount
                                       </span>
-                                    </>
-                                  ) : (
-                                    <span className="text-red-400">Pending</span>
+                                    )}
+                                    {groupSummary.isMultiple && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSelectedBreakdownPayin(payin);
+                                          setIsBreakdownOpen(true);
+                                        }}
+                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40 hover:bg-purple-500/30 transition-all cursor-pointer"
+                                        title="Click to view all payments and dates"
+                                      >
+                                        <Layers className="w-3 h-3 text-purple-400" />
+                                        <span>{groupSummary.count} Payments</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                  <div className="flex gap-4 text-sm text-gray-400 mt-0.5">
+                                    <span>Mentor: {payin.mentor}</span>
+                                    <span>Date: {payin.date}</span>
+                                  </div>
+                                </div>
+                                <div className="text-right">
+                                  <p className="text-lg font-bold text-yellow-400">₱{payin.amount}</p>
+                                  {groupSummary.isMultiple && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedBreakdownPayin(payin);
+                                        setIsBreakdownOpen(true);
+                                      }}
+                                      className="text-[11px] text-purple-300 hover:text-purple-200 underline text-right block"
+                                    >
+                                      Total: ₱{groupSummary.totalAmount.toLocaleString()}
+                                    </button>
                                   )}
+                                  <div className="flex items-center justify-end gap-2 text-sm mt-0.5">
+                                    {isPayinEncoded(payin) ? (
+                                      <>
+                                        <span className="text-green-400">Encoded</span>
+                                        <span className="text-xs text-gray-500">
+                                          ₱{getEncodedAmount(payin).toLocaleString()}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <span className="text-red-400">Pending</span>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       ) : (
                         <p className="text-center text-gray-500 py-4">No payin details available</p>
@@ -1310,42 +1343,71 @@ const Analytics = ({ currentUser }) => {
                       <h4 className="text-lg font-semibold text-yellow-400 mb-3">Payin Details</h4>
                       {payinsForMentor.length > 0 ? (
                         <div className="space-y-2 max-h-60 overflow-y-auto pr-2">
-                          {payinsForMentor.map((payin, payinIndex) => (
-                            <div
-                              key={payinIndex}
-                              className="flex items-center justify-between p-3 bg-gray-800/30 border border-gray-700 rounded-lg"
-                            >
-                              <div>
-                                <div className="flex items-center gap-2">
-                                  <p className="font-medium text-white">{payin.name}</p>
-                                  {payin.isAdditionalAmount && (
-                                    <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded whitespace-nowrap">
-                                      + Amount
-                                    </span>
-                                  )}
-                                </div>
-                                <div className="flex gap-4 text-sm text-gray-400">
-                                  <span>Referror: {payin.referror}</span>
-                                  <span>Date: {payin.date}</span>
-                                </div>
-                              </div>
-                              <div className="text-right">
-                                <p className="text-lg font-bold text-yellow-400">₱{payin.amount}</p>
-                                <div className="flex items-center gap-2 text-sm">
-                                  {isPayinEncoded(payin) ? (
-                                    <>
-                                      <span className="text-green-400">Encoded</span>
-                                      <span className="text-xs text-gray-500">
-                                        ₱{getEncodedAmount(payin).toLocaleString()}
+                          {payinsForMentor.map((payin, payinIndex) => {
+                            const groupSummary = getPayinGroupSummary(payin, payins);
+                            return (
+                              <div
+                                key={payinIndex}
+                                className="flex items-center justify-between p-3 bg-gray-800/30 border border-gray-700 rounded-lg"
+                              >
+                                <div>
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <p className="font-medium text-white">{payin.name}</p>
+                                    {payin.isAdditionalAmount && (
+                                      <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded whitespace-nowrap">
+                                        + Amount
                                       </span>
-                                    </>
-                                  ) : (
-                                    <span className="text-red-400">Pending</span>
+                                    )}
+                                    {groupSummary.isMultiple && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSelectedBreakdownPayin(payin);
+                                          setIsBreakdownOpen(true);
+                                        }}
+                                        className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40 hover:bg-purple-500/30 transition-all cursor-pointer"
+                                        title="Click to view all payments and dates"
+                                      >
+                                        <Layers className="w-3 h-3 text-purple-400" />
+                                        <span>{groupSummary.count} Payments</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                  <div className="flex gap-4 text-sm text-gray-400 mt-0.5">
+                                    <span>Referror: {payin.referror}</span>
+                                    <span>Date: {payin.date}</span>
+                                  </div>
+                                </div>
+                                <div className="text-right">
+                                  <p className="text-lg font-bold text-yellow-400">₱{payin.amount}</p>
+                                  {groupSummary.isMultiple && (
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedBreakdownPayin(payin);
+                                        setIsBreakdownOpen(true);
+                                      }}
+                                      className="text-[11px] text-purple-300 hover:text-purple-200 underline text-right block"
+                                    >
+                                      Total: ₱{groupSummary.totalAmount.toLocaleString()}
+                                    </button>
                                   )}
+                                  <div className="flex items-center justify-end gap-2 text-sm mt-0.5">
+                                    {isPayinEncoded(payin) ? (
+                                      <>
+                                        <span className="text-green-400">Encoded</span>
+                                        <span className="text-xs text-gray-500">
+                                          ₱{getEncodedAmount(payin).toLocaleString()}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <span className="text-red-400">Pending</span>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       ) : (
                         <p className="text-center text-gray-500 py-4">No payin details available</p>
@@ -1419,47 +1481,78 @@ const Analytics = ({ currentUser }) => {
                       </tr>
                     </thead>
                     <tbody>
-                      {selectedReferrorDetails.payins.map((payin, index) => (
-                        <tr key={index} className="border-b border-gray-800 hover:bg-gray-800/30">
-                          <td className="py-3 px-4 text-white font-medium">
-                            <div className="flex items-center gap-2">
-                              <span>{payin.name}</span>
-                              {payin.isAdditionalAmount && (
-                                <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded whitespace-nowrap">
-                                  + Amount
+                      {selectedReferrorDetails.payins.map((payin, index) => {
+                        const groupSummary = getPayinGroupSummary(payin, payins);
+                        return (
+                          <tr key={index} className="border-b border-gray-800 hover:bg-gray-800/30">
+                            <td className="py-3 px-4 text-white font-medium">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span>{payin.name}</span>
+                                {payin.isAdditionalAmount && (
+                                  <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded whitespace-nowrap">
+                                    + Amount
+                                  </span>
+                                )}
+                                {groupSummary.isMultiple && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedBreakdownPayin(payin);
+                                      setIsBreakdownOpen(true);
+                                    }}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[10px] font-semibold rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/40 hover:bg-purple-500/30 transition-all cursor-pointer"
+                                    title="Click to view all payments and dates"
+                                  >
+                                    <Layers className="w-3 h-3 text-purple-400" />
+                                    <span>{groupSummary.count} Payments</span>
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4">
+                              <div className="flex flex-col">
+                                <span className="text-yellow-400 font-bold">₱{payin.amount}</span>
+                                {groupSummary.isMultiple && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedBreakdownPayin(payin);
+                                      setIsBreakdownOpen(true);
+                                    }}
+                                    className="text-[11px] text-purple-300 hover:text-purple-200 underline text-left block"
+                                  >
+                                    Total: ₱{groupSummary.totalAmount.toLocaleString()}
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-3 px-4 text-gray-300">{payin.mentor}</td>
+                            <td className="py-3 px-4 text-gray-400">{payin.date}</td>
+                            <td className="py-3 px-4">
+                              {isPayinEncoded(payin) ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-900/30 text-green-400 rounded-full text-xs">
+                                  <Eye className="w-3 h-3" />
+                                  Encoded
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-900/30 text-red-400 rounded-full text-xs">
+                                  <Eye className="w-3 h-3" />
+                                  Pending
                                 </span>
                               )}
-                            </div>
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="text-yellow-400 font-bold">₱{payin.amount}</span>
-                          </td>
-                          <td className="py-3 px-4 text-gray-300">{payin.mentor}</td>
-                          <td className="py-3 px-4 text-gray-400">{payin.date}</td>
-                          <td className="py-3 px-4">
-                            {isPayinEncoded(payin) ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-1 bg-green-900/30 text-green-400 rounded-full text-xs">
-                                <Eye className="w-3 h-3" />
-                                Encoded
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-1 bg-red-900/30 text-red-400 rounded-full text-xs">
-                                <Eye className="w-3 h-3" />
-                                Pending
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-3 px-4">
-                            {isPayinEncoded(payin) ? (
-                              <span className="text-blue-400 font-medium">
-                                ₱{getEncodedAmount(payin).toLocaleString()}
-                              </span>
-                            ) : (
-                              <span className="text-gray-500">-</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                            </td>
+                            <td className="py-3 px-4">
+                              {isPayinEncoded(payin) ? (
+                                <span className="text-blue-400 font-medium">
+                                  ₱{getEncodedAmount(payin).toLocaleString()}
+                                </span>
+                              ) : (
+                                <span className="text-gray-500">-</span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                   {selectedReferrorDetails.payins.length === 0 && (
@@ -1480,6 +1573,18 @@ const Analytics = ({ currentUser }) => {
           </motion.div>
         </div>
       )}
+
+      {/* Payment Breakdown & History Dialog */}
+      <PaymentBreakdownDialog
+        isOpen={isBreakdownOpen}
+        onClose={() => {
+          setIsBreakdownOpen(false);
+          setSelectedBreakdownPayin(null);
+        }}
+        payin={selectedBreakdownPayin}
+        allPayins={payins}
+        currentUser={currentUser}
+      />
     </div>
   );
 };
