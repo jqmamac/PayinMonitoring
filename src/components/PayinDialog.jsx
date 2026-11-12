@@ -4,14 +4,32 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
+import { AlertCircle, PlusCircle, Lock, ShieldCheck } from 'lucide-react';
+import { getTodayDate } from '@/lib/utils';
+import { isSuperAdmin } from '@/lib/permissions';
 
-const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = [], mentorsList = [] }) => {
+const PayinDialog = ({ 
+  isOpen, 
+  onClose, 
+  onSave, 
+  editingPayin, 
+  referrorsList = [], 
+  mentorsList = [],
+  onOpenAddAmount,
+  currentUser
+}) => {
+  const isSuper = isSuperAdmin(currentUser);
+  const isLocked = Boolean(editingPayin) && !isSuper;
+  const isDateLocked = !isSuper; // Only Super Admin can edit dates
+
+  const today = getTodayDate();
+
   const [formData, setFormData] = useState({
     name: '',
     amount: '',
     referror: '',
     mentor: '',
-    date: new Date().toISOString().split('T')[0],
+    date: today,
     isEncoded: false,
     encodedDate: '',
     encodedAmount: ''
@@ -21,7 +39,6 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
 
   useEffect(() => {
     if (editingPayin) {
-      // For old data that doesn't have encodedAmount but is encoded, pre-fill with amount
       const encodedAmount = editingPayin.isEncoded && !editingPayin.encodedAmount 
         ? editingPayin.amount 
         : (editingPayin.encodedAmount || '');
@@ -38,7 +55,7 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
         amount: '',
         referror: '',
         mentor: '',
-        date: new Date().toISOString().split('T')[0],
+        date: getTodayDate(),
         isEncoded: false,
         encodedDate: '',
         encodedAmount: ''
@@ -57,13 +74,11 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
     
     // Validate encoded fields if isEncoded is checked
     if (formData.isEncoded) {
-      // Validate encoded date is required
       if (!formData.encodedDate) {
         newErrors.encodedDate = 'Encoded date is required when marking as encoded';
       }
       
-      // Validate encoded amount is required
-      if (!formData.encodedAmount || formData.encodedAmount.trim() === '') {
+      if (!formData.encodedAmount || String(formData.encodedAmount).trim() === '') {
         newErrors.encodedAmount = 'Encoded amount is required';
       } else {
         const amount = parseFloat(formData.amount) || 0;
@@ -88,11 +103,10 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
       return;
     }
     
-    // If isEncoded is true, ensure encodedAmount has a value
     const submitData = {
       ...formData,
       encodedAmount: formData.isEncoded 
-        ? (formData.encodedAmount || formData.amount)  // Fallback to amount if somehow empty
+        ? (formData.encodedAmount || formData.amount)
         : ''
     };
     
@@ -100,10 +114,10 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
   };
 
   const handleAmountChange = (e) => {
+    if (isLocked) return; // Non-superadmin cannot edit amount on existing payin
     const value = e.target.value;
     setFormData({ ...formData, amount: value });
     
-    // If encoded amount exists and is greater than new amount, show error
     if (formData.encodedAmount && parseFloat(formData.encodedAmount) > parseFloat(value || 0)) {
       setErrors({
         ...errors,
@@ -120,14 +134,12 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
     const value = e.target.value;
     setFormData({ ...formData, encodedAmount: value });
     
-    // Clear any previous encoded amount errors
     if (errors.encodedAmount) {
       const newErrors = { ...errors };
       delete newErrors.encodedAmount;
       setErrors(newErrors);
     }
     
-    // Validate immediately if value exists
     if (value.trim() !== '') {
       const amount = parseFloat(formData.amount) || 0;
       const encodedAmount = parseFloat(value) || 0;
@@ -150,14 +162,12 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
     const newFormData = { 
       ...formData, 
       isEncoded: checked,
-      encodedDate: checked ? (formData.encodedDate || new Date().toISOString().split('T')[0]) : '',
-      // Pre-fill encoded amount with the regular amount when checking isEncoded
+      encodedDate: checked ? (formData.encodedDate || getTodayDate()) : '',
       encodedAmount: checked ? (formData.encodedAmount || formData.amount) : ''
     };
     
     setFormData(newFormData);
     
-    // Clear errors when unchecking
     if (!checked) {
       const newErrors = { ...errors };
       delete newErrors.encodedAmount;
@@ -168,46 +178,141 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="bg-gradient-to-br from-gray-800 to-gray-900 border border-yellow-600/30 text-white max-w-md">
+      <DialogContent className="bg-gradient-to-br from-gray-800 to-gray-900 border border-yellow-600/30 text-white max-w-md max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-2xl font-bold text-yellow-400">
-            {editingPayin ? 'Edit Payin' : 'Add New Payin'}
+          <DialogTitle className="text-2xl font-bold text-yellow-400 flex items-center justify-between">
+            <span>{editingPayin ? 'Edit Payin' : 'Add New Payin'}</span>
+            {editingPayin && (
+              isSuper ? (
+                <span className="flex items-center gap-1 text-xs font-normal px-2.5 py-1 bg-red-500/20 text-red-300 border border-red-500/40 rounded-full">
+                  <ShieldCheck className="w-3.5 h-3.5 text-red-400" /> Super Admin
+                </span>
+              ) : (
+                <span className="flex items-center gap-1 text-xs font-normal px-2.5 py-1 bg-yellow-500/10 text-yellow-400 border border-yellow-500/30 rounded-full">
+                  <Lock className="w-3.5 h-3.5" /> Details Locked
+                </span>
+              )
+            )}
           </DialogTitle>
         </DialogHeader>
+
+        {/* Note when adding new payin */}
+        {!editingPayin && (
+          <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-200/90 leading-relaxed">
+              <strong>Paalala / Note:</strong> Once saved, this payin cannot be edited by normal users. If you need any corrections, please contact the <strong>Super Admin</strong>.
+            </div>
+          </div>
+        )}
+
+        {/* Informational banner when editing */}
+        {editingPayin && (
+          <div className={`p-3 rounded-lg space-y-2.5 border ${
+            isSuper 
+              ? 'bg-red-500/10 border-red-500/30' 
+              : 'bg-yellow-500/10 border-yellow-500/30'
+          }`}>
+            <div className="flex items-start gap-2 text-xs">
+              {isSuper ? (
+                <>
+                  <ShieldCheck className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                  <span className="text-red-200">
+                    <strong>Super Admin Access:</strong> You can edit any details, amount, and date directly, or use Add Amount below.
+                  </span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle className="w-4 h-4 text-yellow-400 shrink-0 mt-0.5" />
+                  <span className="text-yellow-200">
+                    <strong>Payin details and amount are locked.</strong> Only Super Admin can edit these fields. To record an additional payment for this client, click the button below.
+                  </span>
+                </>
+              )}
+            </div>
+            <Button
+              type="button"
+              onClick={() => {
+                onClose();
+                if (onOpenAddAmount) {
+                  onOpenAddAmount(editingPayin);
+                }
+              }}
+              className="w-full bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white font-bold py-2 px-3 rounded-lg flex items-center justify-center gap-2 text-sm shadow-md transition-all"
+            >
+              <PlusCircle className="w-4 h-4" />
+              Add Amount for {editingPayin.name}
+            </Button>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <Label className="text-gray-300">Name *</Label>
+            <div className="flex items-center justify-between">
+              <Label className="text-gray-300">Name *</Label>
+              {isLocked && <span className="text-[11px] text-gray-500">Locked (Super Admin only)</span>}
+            </div>
             <input
               type="text"
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-              className="w-full mt-1 px-3 py-2 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500"
+              disabled={isLocked}
+              readOnly={isLocked}
+              className={`w-full mt-1 px-3 py-2 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500 ${
+                isLocked ? 'bg-gray-800/80 border-gray-700 text-gray-300 cursor-not-allowed select-none opacity-80' : ''
+              }`}
               required
             />
           </div>
           
           <div>
-            <Label className="text-gray-300">Amount (₱) *</Label>
+            <div className="flex items-center justify-between">
+              <Label className="text-gray-300">Amount (₱) *</Label>
+              {isLocked ? (
+                <span className="text-[11px] text-yellow-400/80 font-medium">Locked (Super Admin only)</span>
+              ) : (
+                isSuper && editingPayin && (
+                  <span className="text-[11px] text-emerald-400 font-medium">Editable by Super Admin</span>
+                )
+              )}
+            </div>
             <input
               type="number"
               step="0.01"
               min="0"
               value={formData.amount}
               onChange={handleAmountChange}
-              className={`w-full mt-1 px-3 py-2 bg-gray-900 border ${errors.amount ? 'border-red-500' : 'border-yellow-600/30'} rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500`}
+              disabled={isLocked}
+              readOnly={isLocked}
+              className={`w-full mt-1 px-3 py-2 bg-gray-900 border ${
+                errors.amount ? 'border-red-500' : 'border-yellow-600/30'
+              } rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500 ${
+                isLocked ? 'bg-gray-800/80 border-gray-700 text-yellow-400 font-semibold cursor-not-allowed select-none opacity-90' : ''
+              }`}
               required
             />
             {errors.amount && (
               <p className="mt-1 text-sm text-red-400">{errors.amount}</p>
             )}
+            {isLocked && (
+              <p className="text-[11px] text-gray-500 mt-1">
+                Amount cannot be edited directly. Use "Add Amount" to record more payments.
+              </p>
+            )}
           </div>
           
           <div>
-            <Label className="text-gray-300">Affiliate *</Label>
+            <div className="flex items-center justify-between">
+              <Label className="text-gray-300">Affiliate *</Label>
+              {isLocked && <span className="text-[11px] text-gray-500">Locked (Super Admin only)</span>}
+            </div>
             <select
               value={formData.referror}
               onChange={(e) => setFormData({ ...formData, referror: e.target.value })}
-              className="w-full mt-1 px-3 py-2 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500"
+              disabled={isLocked}
+              className={`w-full mt-1 px-3 py-2 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500 ${
+                isLocked ? 'bg-gray-800/80 border-gray-700 text-gray-300 cursor-not-allowed select-none opacity-80' : ''
+              }`}
               required
             >
               <option value="">Select Affiliate</option>
@@ -218,11 +323,17 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
           </div>
           
           <div>
-            <Label className="text-gray-300">Mentor *</Label>
+            <div className="flex items-center justify-between">
+              <Label className="text-gray-300">Mentor *</Label>
+              {isLocked && <span className="text-[11px] text-gray-500">Locked (Super Admin only)</span>}
+            </div>
             <select
               value={formData.mentor}
               onChange={(e) => setFormData({ ...formData, mentor: e.target.value })}
-              className="w-full mt-1 px-3 py-2 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500"
+              disabled={isLocked}
+              className={`w-full mt-1 px-3 py-2 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500 ${
+                isLocked ? 'bg-gray-800/80 border-gray-700 text-gray-300 cursor-not-allowed select-none opacity-80' : ''
+              }`}
               required
             >
               <option value="">Select Mentor</option>
@@ -233,14 +344,34 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
           </div>
           
           <div>
-            <Label className="text-gray-300">Date *</Label>
+            <div className="flex items-center justify-between">
+              <Label className="text-gray-300">Date *</Label>
+              <span className="text-[11px] text-gray-400">
+                {isDateLocked ? 'Default: Today (Locked)' : 'Super Admin (Editable)'}
+              </span>
+            </div>
             <input
               type="date"
               value={formData.date}
               onChange={(e) => setFormData({ ...formData, date: e.target.value })}
-              className="w-full mt-1 px-3 py-2 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500"
+              disabled={isDateLocked}
+              readOnly={isDateLocked}
+              className={`w-full mt-1 px-3 py-2 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500 ${
+                isDateLocked 
+                  ? 'bg-gray-800/80 border border-gray-700 text-gray-300 cursor-not-allowed select-none opacity-80' 
+                  : 'bg-gray-900 border border-yellow-600/30'
+              }`}
               required
             />
+            {isDateLocked ? (
+              <p className="text-[11px] text-gray-500 mt-1">
+                Date is automatically set to today and locked (Super Admin can edit).
+              </p>
+            ) : (
+              <p className="text-[11px] text-emerald-400 mt-1">
+                Super Admin: You can freely adjust the date.
+              </p>
+            )}
           </div>
 
           <div className="flex items-center space-x-2 py-2">
@@ -249,7 +380,9 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
               checked={formData.isEncoded}
               onCheckedChange={handleIsEncodedChange}
             />
-            <Label htmlFor="isEncoded" className="text-white cursor-pointer">Is Encoded? *</Label>
+            <Label htmlFor="isEncoded" className="text-white cursor-pointer select-none">
+              Is Encoded? {isLocked && '(Update Status)'}
+            </Label>
           </div>
 
           {formData.isEncoded && (
@@ -297,7 +430,6 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
                 )}
               </div>
               
-              {/* Helper message about partial encoding */}
               {formData.encodedAmount && formData.amount && 
                parseFloat(formData.encodedAmount) < parseFloat(formData.amount) && (
                 <div className="p-3 bg-yellow-900/20 border border-yellow-600/30 rounded-lg">
@@ -323,7 +455,7 @@ const PayinDialog = ({ isOpen, onClose, onSave, editingPayin, referrorsList = []
               type="submit"
               className="flex-1 bg-gradient-to-r from-yellow-500 to-yellow-700 hover:from-yellow-600 hover:to-yellow-800 text-black font-bold"
             >
-              {editingPayin ? 'Update' : 'Add'}
+              {editingPayin ? (isSuper ? 'Save Changes' : 'Update Encoding') : 'Add Payin'}
             </Button>
           </div>
         </form>

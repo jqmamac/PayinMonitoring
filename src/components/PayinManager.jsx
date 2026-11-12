@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Plus, Edit2, Trash2, Search, CheckCircle, XCircle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
+import { Plus, Edit2, Trash2, Search, CheckCircle, XCircle, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, PlusCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/components/ui/use-toast';
 import PayinDialog from '@/components/PayinDialog';
-import { hasPermission, PERMISSIONS } from '@/lib/permissions';
+import AddAmountDialog from '@/components/AddAmountDialog';
+import EncodeDialog from '@/components/EncodeDialog';
+import { hasPermission, PERMISSIONS, isSuperAdmin } from '@/lib/permissions';
 import { ref, push, set, remove, onValue } from 'firebase/database';
 import { db } from '@/lib/firebase';
 
@@ -26,6 +28,10 @@ const PayinManager = ({ currentUser, roles }) => {
   const [sortBy, setSortBy] = useState('encoded-latest');
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingPayin, setEditingPayin] = useState(null);
+  const [isAddAmountOpen, setIsAddAmountOpen] = useState(false);
+  const [selectedPayinForAddAmount, setSelectedPayinForAddAmount] = useState(null);
+  const [isEncodeOpen, setIsEncodeOpen] = useState(false);
+  const [selectedPayinForEncode, setSelectedPayinForEncode] = useState(null);
   const { toast } = useToast();
 
   // Pagination state
@@ -190,13 +196,32 @@ const PayinManager = ({ currentUser, roles }) => {
             if (!hasPermission(currentUser, PERMISSIONS.PAYIN_EDIT, roles)) return;
             action = 'updated';
             const payinRef = ref(db, `payins/${editingPayin.id}`);
-            await set(payinRef, { ...payinData, id: editingPayin.id });
+            
+            let safeUpdate;
+            if (isSuperAdmin(currentUser)) {
+                // Super Admin can edit all details, amount, and date
+                safeUpdate = {
+                    ...editingPayin,
+                    ...payinData,
+                    id: editingPayin.id
+                };
+            } else {
+                // Regular users cannot edit core details (name, amount, referror, mentor, date)
+                safeUpdate = {
+                    ...editingPayin,
+                    isEncoded: payinData.isEncoded || false,
+                    encodedDate: payinData.isEncoded ? (payinData.encodedDate || '') : '',
+                    encodedAmount: payinData.isEncoded ? (payinData.encodedAmount || '') : '',
+                    id: editingPayin.id
+                };
+            }
+            await set(payinRef, safeUpdate);
             
             logAudit({
                 action: 'UPDATE',
                 entity: 'Payin',
                 entityId: editingPayin.id,
-                details: `Updated payin: ${payinData.name}`,
+                details: `Updated payin: ${editingPayin.name}`,
                 user: currentUser.name
             });
         } else {
@@ -232,11 +257,121 @@ const PayinManager = ({ currentUser, roles }) => {
     }
   };
 
-  const handleEdit = (payin) => {
-    if (!hasPermission(currentUser, PERMISSIONS.PAYIN_EDIT, roles)) {
+  const handleOpenAddAmount = (payin) => {
+    if (!hasPermission(currentUser, PERMISSIONS.PAYIN_ADD, roles)) {
       toast({
         title: "Access Denied",
-        description: "You do not have permission to edit payins",
+        description: "You do not have permission to add payin amounts",
+        variant: "destructive",
+      });
+      return;
+    }
+    setSelectedPayinForAddAmount(payin);
+    setIsAddAmountOpen(true);
+  };
+
+  const handleSaveNewAmount = async (amountData) => {
+    if (!hasPermission(currentUser, PERMISSIONS.PAYIN_ADD, roles)) {
+      toast({
+        title: "Access Denied",
+        description: "You do not have permission to add payin amounts",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!selectedPayinForAddAmount) return;
+
+    try {
+      const newPayinRef = push(ref(db, 'payins'));
+      const newId = newPayinRef.key;
+      // Retain all original payin data ("the rest same data na"), overriding amount and date
+      const { id: _, ...baseData } = selectedPayinForAddAmount;
+      const record = {
+        ...baseData,
+        id: newId,
+        amount: String(amountData.amount),
+        date: amountData.date,
+        isEncoded: amountData.isEncoded || false,
+        encodedDate: amountData.isEncoded ? (amountData.encodedDate || amountData.date) : '',
+        encodedAmount: amountData.isEncoded ? (amountData.encodedAmount || amountData.amount) : '',
+        isAdditionalAmount: true,
+        relatedPayinId: selectedPayinForAddAmount.id,
+        createdAt: new Date().toISOString()
+      };
+      await set(newPayinRef, record);
+
+      await logAudit({
+        action: 'CREATE',
+        entity: 'Payin',
+        entityId: newId,
+        details: `Added amount ₱${parseFloat(amountData.amount).toLocaleString()} for ${baseData.name}`,
+        user: currentUser.name
+      });
+
+      setIsAddAmountOpen(false);
+      setSelectedPayinForAddAmount(null);
+
+      toast({
+        title: "Success",
+        description: `Added amount ₱${parseFloat(amountData.amount).toLocaleString()} for ${baseData.name} successfully`,
+      });
+    } catch (error) {
+      console.error(error);
+      toast({
+        title: "Error",
+        description: "Failed to add amount",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleOpenEncode = (payin) => {
+    setSelectedPayinForEncode(payin);
+    setIsEncodeOpen(true);
+  };
+
+  const handleSaveEncode = async (encodeData) => {
+    try {
+      const payinRef = ref(db, `payins/${encodeData.id}`);
+      const updatedPayin = {
+        ...encodeData.originalPayin,
+        isEncoded: true,
+        encodedDate: encodeData.encodedDate,
+        encodedAmount: encodeData.encodedAmount
+      };
+      await set(payinRef, updatedPayin);
+
+      await logAudit({
+        action: 'UPDATE',
+        entity: 'Payin',
+        entityId: encodeData.id,
+        details: `Encoded payin for ${encodeData.originalPayin.name} (₱${encodeData.encodedAmount})`,
+        user: currentUser.name
+      });
+
+      setIsEncodeOpen(false);
+      setSelectedPayinForEncode(null);
+
+      toast({
+        title: "Payin Encoded",
+        description: `Successfully marked payin for ${encodeData.originalPayin.name} as Encoded`,
+      });
+    } catch (error) {
+      console.error(error);
+      toast({
+        title: "Error",
+        description: "Failed to encode payin",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const handleEdit = (payin) => {
+    if (!isSuperAdmin(currentUser)) {
+      toast({
+        title: "Access Denied",
+        description: "Only Super Admin can edit payin records",
         variant: "destructive",
       });
       return;
@@ -246,10 +381,11 @@ const PayinManager = ({ currentUser, roles }) => {
   };
 
   const handleDelete = async (id) => {
-    if (!hasPermission(currentUser, PERMISSIONS.PAYIN_DELETE, roles)) {
+    // Only Super Admin can delete payins
+    if (!isSuperAdmin(currentUser)) {
       toast({
         title: "Access Denied",
-        description: "You do not have permission to delete payins",
+        description: "Only Super Admin is allowed to delete payins",
         variant: "destructive",
       });
       return;
@@ -402,7 +538,7 @@ const PayinManager = ({ currentUser, roles }) => {
                 <th className="text-left py-4 px-4 text-yellow-400 font-semibold">Mentor</th>
                 <th className="text-left py-4 px-4 text-yellow-400 font-semibold">Date</th>
                 <th className="text-left py-4 px-4 text-yellow-400 font-semibold">Status</th>
-                {(hasPermission(currentUser, PERMISSIONS.PAYIN_EDIT, roles) || hasPermission(currentUser, PERMISSIONS.PAYIN_DELETE, roles)) && (
+                {(hasPermission(currentUser, PERMISSIONS.PAYIN_ADD, roles) || hasPermission(currentUser, PERMISSIONS.PAYIN_EDIT, roles) || hasPermission(currentUser, PERMISSIONS.PAYIN_DELETE, roles)) && (
                   <th className="text-left py-4 px-4 text-yellow-400 font-semibold">Actions</th>
                 )}
               </tr>
@@ -416,7 +552,16 @@ const PayinManager = ({ currentUser, roles }) => {
                   transition={{ delay: index * 0.05 }}
                   className="border-b border-gray-800 hover:bg-gray-800/50 transition-all"
                 >
-                  <td className="py-4 px-4 text-white font-medium">{payin.name}</td>
+                  <td className="py-4 px-4 text-white font-medium">
+                    <div className="flex items-center gap-2">
+                      <span>{payin.name}</span>
+                      {payin.isAdditionalAmount && (
+                        <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded whitespace-nowrap">
+                          + Amount
+                        </span>
+                      )}
+                    </div>
+                  </td>
                   <td className="py-4 px-4">
                     <span className="text-yellow-400 font-bold">₱{payin.amount}</span>
                   </td>
@@ -445,36 +590,74 @@ const PayinManager = ({ currentUser, roles }) => {
                         <span className="text-xs text-gray-500">{payin.encodedDate}</span>
                       </div>
                     ) : (
-                      <div className="flex items-center text-gray-500 gap-1">
-                        <XCircle className="w-4 h-4" />
-                        <span className="text-xs">Pending</span>
+                      <div className="flex flex-col gap-1 items-start">
+                        <div className="flex items-center text-amber-400 gap-1">
+                          <XCircle className="w-4 h-4" />
+                          <span className="text-xs">Pending</span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEncode(payin)}
+                          className="text-[11px] px-2 py-0.5 bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-300 border border-yellow-500/30 rounded font-medium transition-all"
+                          title="Mark as Encoded"
+                        >
+                          Encode
+                        </button>
                       </div>
                     )}
                   </td>
-                  {(hasPermission(currentUser, PERMISSIONS.PAYIN_EDIT, roles) || hasPermission(currentUser, PERMISSIONS.PAYIN_DELETE, roles)) && (
-                    <td className="py-4 px-4">
-                      <div className="flex gap-2">
-                        {hasPermission(currentUser, PERMISSIONS.PAYIN_EDIT, roles) && (
-                          <Button
-                            size="sm"
-                            onClick={() => handleEdit(payin)}
-                            className="bg-blue-900/30 hover:bg-blue-900/50 text-blue-400 border border-blue-600/30"
-                          >
-                            <Edit2 className="w-4 h-4" />
-                          </Button>
-                        )}
-                        {hasPermission(currentUser, PERMISSIONS.PAYIN_DELETE, roles) && (
-                          <Button
-                            size="sm"
-                            onClick={() => handleDelete(payin.id)}
-                            className="bg-red-900/30 hover:bg-red-900/50 text-red-400 border border-red-600/30"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
-                        )}
-                      </div>
-                    </td>
-                  )}
+                  <td className="py-4 px-4">
+                    <div className="flex items-center gap-2">
+                      {/* Add Amount is available for all users with payin_add permission or Super Admin */}
+                      {(hasPermission(currentUser, PERMISSIONS.PAYIN_ADD, roles) || isSuperAdmin(currentUser)) && (
+                        <Button
+                          size="sm"
+                          onClick={() => handleOpenAddAmount(payin)}
+                          className="bg-emerald-900/40 hover:bg-emerald-900/70 text-emerald-300 border border-emerald-600/40"
+                          title="Add Amount"
+                        >
+                          <PlusCircle className="w-4 h-4 mr-1 sm:mr-0" />
+                          <span className="hidden xl:inline text-xs ml-1 font-medium">Add Amount</span>
+                        </Button>
+                      )}
+
+                      {/* Quick Encode action button if payin is pending */}
+                      {!payin.isEncoded && (
+                        <Button
+                          size="sm"
+                          onClick={() => handleOpenEncode(payin)}
+                          className="bg-yellow-900/40 hover:bg-yellow-900/70 text-yellow-300 border border-yellow-600/40"
+                          title="Mark as Encoded"
+                        >
+                          <CheckCircle className="w-4 h-4" />
+                        </Button>
+                      )}
+
+                      {/* Edit Button is ONLY for Super Admin */}
+                      {isSuperAdmin(currentUser) && (
+                        <Button
+                          size="sm"
+                          onClick={() => handleEdit(payin)}
+                          className="bg-blue-900/30 hover:bg-blue-900/50 text-blue-400 border border-blue-600/30"
+                          title="Edit Payin (Super Admin only)"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </Button>
+                      )}
+
+                      {/* Delete Button is ONLY for Super Admin */}
+                      {isSuperAdmin(currentUser) && (
+                        <Button
+                          size="sm"
+                          onClick={() => handleDelete(payin.id)}
+                          className="bg-red-900/30 hover:bg-red-900/50 text-red-400 border border-red-600/30"
+                          title="Delete Payin (Super Admin only)"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      )}
+                    </div>
+                  </td>
                 </motion.tr>
               ))}
             </tbody>
@@ -572,6 +755,29 @@ const PayinManager = ({ currentUser, roles }) => {
         editingPayin={editingPayin}
         referrorsList={referrors}
         mentorsList={mentors}
+        onOpenAddAmount={handleOpenAddAmount}
+        currentUser={currentUser}
+      />
+
+      <AddAmountDialog
+        isOpen={isAddAmountOpen}
+        onClose={() => {
+          setIsAddAmountOpen(false);
+          setSelectedPayinForAddAmount(null);
+        }}
+        onSave={handleSaveNewAmount}
+        payin={selectedPayinForAddAmount}
+        currentUser={currentUser}
+      />
+
+      <EncodeDialog
+        isOpen={isEncodeOpen}
+        onClose={() => {
+          setIsEncodeOpen(false);
+          setSelectedPayinForEncode(null);
+        }}
+        onSave={handleSaveEncode}
+        payin={selectedPayinForEncode}
       />
     </div>
   );

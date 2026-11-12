@@ -998,7 +998,14 @@ const Analytics = ({ currentUser }) => {
                               className="flex items-center justify-between p-3 bg-gray-800/30 border border-gray-700 rounded-lg"
                             >
                               <div>
-                                <p className="font-medium text-white">{payin.name}</p>
+                                <div className="flex items-center gap-2">
+                                  <p className="font-medium text-white">{payin.name}</p>
+                                  {payin.isAdditionalAmount && (
+                                    <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded whitespace-nowrap">
+                                      + Amount
+                                    </span>
+                                  )}
+                                </div>
                                 <div className="flex gap-4 text-sm text-gray-400">
                                   <span>Mentor: {payin.mentor}</span>
                                   <span>Date: {payin.date}</span>
@@ -1299,7 +1306,14 @@ const Analytics = ({ currentUser }) => {
                               className="flex items-center justify-between p-3 bg-gray-800/30 border border-gray-700 rounded-lg"
                             >
                               <div>
-                                <p className="font-medium text-white">{payin.name}</p>
+                                <div className="flex items-center gap-2">
+                                  <p className="font-medium text-white">{payin.name}</p>
+                                  {payin.isAdditionalAmount && (
+                                    <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded whitespace-nowrap">
+                                      + Amount
+                                    </span>
+                                  )}
+                                </div>
                                 <div className="flex gap-4 text-sm text-gray-400">
                                   <span>Referror: {payin.referror}</span>
                                   <span>Date: {payin.date}</span>
@@ -1397,7 +1411,16 @@ const Analytics = ({ currentUser }) => {
                     <tbody>
                       {selectedReferrorDetails.payins.map((payin, index) => (
                         <tr key={index} className="border-b border-gray-800 hover:bg-gray-800/30">
-                          <td className="py-3 px-4 text-white font-medium">{payin.name}</td>
+                          <td className="py-3 px-4 text-white font-medium">
+                            <div className="flex items-center gap-2">
+                              <span>{payin.name}</span>
+                              {payin.isAdditionalAmount && (
+                                <span className="px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded whitespace-nowrap">
+                                  + Amount
+                                </span>
+                              )}
+                            </div>
+                          </td>
                           <td className="py-3 px-4">
                             <span className="text-yellow-400 font-bold">₱{payin.amount}</span>
                           </td>
