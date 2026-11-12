@@ -51,13 +51,17 @@ const PayinManager = ({ currentUser, roles }) => {
     const referrorsRef = ref(db, 'referrors');
     const unsubReferrors = onValue(referrorsRef, (snapshot) => {
         const data = snapshot.val();
-        setReferrors(data ? Object.values(data) : []);
+        const loaded = data ? Object.values(data) : [];
+        loaded.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+        setReferrors(loaded);
     });
 
     const mentorsRef = ref(db, 'mentors');
     const unsubMentors = onValue(mentorsRef, (snapshot) => {
         const data = snapshot.val();
-        setMentors(data ? Object.values(data) : []);
+        const loaded = data ? Object.values(data) : [];
+        loaded.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+        setMentors(loaded);
     });
 
     return () => {

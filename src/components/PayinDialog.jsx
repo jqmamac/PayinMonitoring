@@ -316,8 +316,11 @@ const PayinDialog = ({
               required
             >
               <option value="">Select Affiliate</option>
-              {referrorsList.map((ref) => (
-                <option key={ref.id} value={ref.name}>{ref.name}</option>
+              {referrorsList
+                .slice()
+                .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
+                .map((ref) => (
+                  <option key={ref.id} value={ref.name}>{ref.name}</option>
               ))}
             </select>
           </div>
@@ -337,8 +340,11 @@ const PayinDialog = ({
               required
             >
               <option value="">Select Mentor</option>
-              {mentorsList.map((mentor) => (
-                <option key={mentor.id} value={mentor.name}>{mentor.name}</option>
+              {mentorsList
+                .slice()
+                .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
+                .map((mentor) => (
+                  <option key={mentor.id} value={mentor.name}>{mentor.name}</option>
               ))}
             </select>
           </div>

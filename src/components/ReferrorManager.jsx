@@ -28,6 +28,7 @@ const ReferrorManager = ({ currentUser, roles }) => {
     const unsubscribeRef = onValue(referrorsRef, (snapshot) => {
         const data = snapshot.val();
         const loadedReferrors = data ? Object.values(data) : [];
+        loadedReferrors.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
         setReferrors(loadedReferrors);
         setFilteredReferrors(loadedReferrors);
     });
@@ -57,19 +58,21 @@ const ReferrorManager = ({ currentUser, roles }) => {
   }, [filteredReferrors, itemsPerPage]);
 
   const filterReferrors = () => {
+    let result = [];
     if (!searchTerm) {
-      setFilteredReferrors(referrors);
+      result = [...referrors];
     } else {
       const term = searchTerm.toLowerCase();
-      const filtered = referrors.filter(referror => {
+      result = referrors.filter(referror => {
         const estateName = estates.find(e => e.id === referror.estate)?.name || '';
         return referror.name.toLowerCase().includes(term) ||
           (referror.email || '').toLowerCase().includes(term) ||
           (referror.phone || '').toLowerCase().includes(term) ||
           estateName.toLowerCase().includes(term);
       });
-      setFilteredReferrors(filtered);
     }
+    result.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+    setFilteredReferrors(result);
   };
 
   // Get current items for the page

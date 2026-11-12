@@ -78,10 +78,14 @@ const Analytics = ({ currentUser }) => {
         setPayins(snapshot.exists() ? Object.values(snapshot.val()) : []);
     });
     const unsubRef = onValue(referrorsRef, (snapshot) => {
-        setReferrors(snapshot.exists() ? Object.values(snapshot.val()) : []);
+        const loaded = snapshot.exists() ? Object.values(snapshot.val()) : [];
+        loaded.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+        setReferrors(loaded);
     });
     const unsubMen = onValue(mentorsRef, (snapshot) => {
-        setMentors(snapshot.exists() ? Object.values(snapshot.val()) : []);
+        const loaded = snapshot.exists() ? Object.values(snapshot.val()) : [];
+        loaded.sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }));
+        setMentors(loaded);
     });
     const unsubEst = onValue(estatesRef, (snapshot) => {
         setEstates(snapshot.exists() ? Object.values(snapshot.val()) : []);
@@ -742,8 +746,11 @@ const Analytics = ({ currentUser }) => {
               className="w-full px-3 py-2 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500"
             >
               <option value="">All Affiliates</option>
-              {referrors.map(r => (
-                <option key={r.id} value={r.name}>{r.name}</option>
+              {referrors
+                .slice()
+                .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
+                .map(r => (
+                  <option key={r.id} value={r.name}>{r.name}</option>
               ))}
             </select>
           </div>
@@ -755,8 +762,11 @@ const Analytics = ({ currentUser }) => {
               className="w-full px-3 py-2 bg-gray-900 border border-yellow-600/30 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-yellow-500"
             >
               <option value="">All Mentors</option>
-              {mentors.map(m => (
-                <option key={m.id} value={m.name}>{m.name}</option>
+              {mentors
+                .slice()
+                .sort((a, b) => (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' }))
+                .map(m => (
+                  <option key={m.id} value={m.name}>{m.name}</option>
               ))}
             </select>
           </div>
