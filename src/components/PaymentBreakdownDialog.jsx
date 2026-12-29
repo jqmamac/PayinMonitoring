@@ -13,7 +13,9 @@ import {
   User, 
   Users, 
   Briefcase,
-  AlertCircle
+  AlertCircle,
+  Edit2,
+  Trash2
 } from 'lucide-react';
 import { getPayinGroupSummary } from '@/lib/utils';
 import { hasPermission, PERMISSIONS, isSuperAdmin } from '@/lib/permissions';
@@ -26,14 +28,17 @@ const PaymentBreakdownDialog = ({
   currentUser,
   roles,
   onOpenAddAmount,
-  onOpenEncode
+  onOpenEncode,
+  onEdit,
+  onDelete
 }) => {
   if (!payin) return null;
 
   const summary = getPayinGroupSummary(payin, allPayins);
   const { related, count, totalAmount, totalEncoded, totalOnHand } = summary;
 
-  const canAdd = hasPermission(currentUser, PERMISSIONS.PAYIN_ADD, roles) || isSuperAdmin(currentUser);
+  const isSuper = isSuperAdmin(currentUser);
+  const canAdd = hasPermission(currentUser, PERMISSIONS.PAYIN_ADD, roles) || isSuper;
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -192,19 +197,47 @@ const PaymentBreakdownDialog = ({
                           )}
                         </td>
                         <td className="py-3 px-3 text-right">
-                          {!item.isEncoded && onOpenEncode && (
-                            <Button
-                              size="sm"
-                              onClick={() => {
-                                onClose();
-                                onOpenEncode(item);
-                              }}
-                              className="h-7 text-[11px] px-2.5 bg-yellow-500/20 hover:bg-yellow-500/30 text-yellow-300 border border-yellow-500/40"
-                              title="Encode this payment"
-                            >
-                              Encode
-                            </Button>
-                          )}
+                          <div className="flex items-center justify-end gap-1.5">
+                            {!item.isEncoded && onOpenEncode && (
+                              <Button
+                                size="sm"
+                                onClick={() => {
+                                  onClose();
+                                  onOpenEncode(item);
+                                }}
+                                className="h-7 text-[11px] px-2.5 bg-yellow-500/20 hover:bg-yellow-500/30 text-yellow-300 border border-yellow-500/40"
+                                title="Encode this payment"
+                              >
+                                Encode
+                              </Button>
+                            )}
+                            {isSuper && onEdit && (
+                              <Button
+                                size="sm"
+                                onClick={() => {
+                                  onClose();
+                                  onEdit(item);
+                                }}
+                                className="h-7 w-7 p-0 bg-blue-900/30 hover:bg-blue-900/50 text-blue-400 border border-blue-600/30"
+                                title="Edit this payment (Super Admin only)"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </Button>
+                            )}
+                            {isSuper && onDelete && (
+                              <Button
+                                size="sm"
+                                onClick={() => {
+                                  onDelete(item.id);
+                                  if (count <= 1) onClose();
+                                }}
+                                className="h-7 w-7 p-0 bg-red-900/30 hover:bg-red-900/50 text-red-400 border border-red-600/30"
+                                title="Delete this payment (Super Admin only)"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -240,3 +273,4 @@ const PaymentBreakdownDialog = ({
 };
 
 export default PaymentBreakdownDialog;
+
